@@ -118,9 +118,10 @@ trusted user so my own `~/.config/nix/nix.conf`, written by Home Manager with th
 caches as every other machine, is honoured) and the pacman hook `arch/spicetify.hook`
 that keeps Spotify patchable. `just switch` compares both with what's installed
 (`scripts/host-system`) and asks for sudo only when one differs, after showing the
-difference. The same script keeps the firewall: `arch/<host>.ufw` lists what a machine
-lets in beyond Omarchy's rules (vector: sshd from the home LAN), and a rule that's listed
-and missing is added, never one removed.
+difference. The same script reconciles the firewall: `arch/<host>.ufw` lists what a
+machine lets in beyond Omarchy's rules (vector: sshd, Sunshine), tagging its
+own rules with `comment=dotfiles` so added lines go in and dropped lines come out
+without touching Omarchy's own rules.
 
 Pacman installs the system, Omarchy and every program, the CLI tools and shells included
 (`arch/common.packages` plus `arch/<host>.packages`; `just switch` installs what they list
@@ -175,9 +176,10 @@ category, favourites, a second muted TV in the corner (`tv --pip`) and a bar wid
 back the ones that return. The keys are in [files/tv/README.md](files/tv/README.md).
 
 `files/media` is the living room: `media` drives the LG (`lgtv`) or Samsung (`samsungtv`) TV,
-the Sonos through `soco-cli`, DLNA casting (`dlna`) and scenes in `~/.config/media/scenes/`.
+the Sonos through `soco-cli`, DLNA casting (`dlna`), a wireless 4K second screen via
+Sunshine + Moonlight (`tv-screen`), and scenes in `~/.config/media/scenes/`.
 The `eyad.media` Omarchy bar widget puts the same controls in the bar: TV power, Sonos
-volume, playback, scenes, a remote and casting.
+volume, playback, wireless screen, scenes, a remote and casting.
 
 Casting is our own: `cast` is a small background service that owns the TV over DLNA.
 It keeps a queue (or plays a whole folder in order), remembers where each video stopped,

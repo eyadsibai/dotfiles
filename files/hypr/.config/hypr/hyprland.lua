@@ -50,6 +50,9 @@ o.window("^(mpv-tv-pip)$", {
 -- Omarchy Meeting Recorder: centered floating window.
 o.window("^com\\.jankeesvw\\.OmarchyMeetingRecorder$", { float = true, size = { 480, 700 }, center = true })
 
+-- webOS Dev Manager (`media devmode gui`): centered floating dialog.
+o.window("^(webos-dev-manager|dev-manager-desktop)$", { float = true, size = { 980, 680 }, center = true })
+
 -- The caster (eyad.media's CastWindow, a window of the Omarchy shell): centered and floating.
 o.window({ class = "^org\\.quickshell$", title = "^Cast$" }, { float = true, size = { 1000, 660 }, center = true })
 -- The TV remote: floating, pinned so it follows across workspaces, bottom-right.

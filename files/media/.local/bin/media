@@ -10,6 +10,12 @@
 #   media seek <secs|H:MM:SS>    jump to a point in what's being cast
 #   media videos                 recent videos to cast, as JSON (for the bar widget)
 #   media gui                    open the caster window (library, queue, links)
+#   media screen [on|off|toggle|headless|status|pair]
+#                                wireless 4K extended screen (Sunshine + Moonlight on the TV)
+#   media headless [on|off|toggle]
+#                                toggle just the virtual Hyprland `TV` monitor
+#   media devmode [renew|status|fetch|set <tok>|gui]
+#                                LG Developer Mode session renewal & webOS Dev Manager
 #   media wait-tv [secs]         wait until the TV answers (default 40s)
 #   media firewall [remove]      let the TV reach this machine for casting (asks for sudo)
 #   media <scene>                run ~/.config/media/scenes/<scene> (one media command per line)
@@ -98,16 +104,19 @@ status_json() {
   { sonos "$SONOS" volume >"$tmp/vol" 2>/dev/null || true; } &
   { sonos "$SONOS" mute >"$tmp/mute" 2>/dev/null || true; } &
   { sonos "$SONOS" playback >"$tmp/play" 2>/dev/null || true; } &
+  { tv-screen status --json >"$tmp/screen" 2>/dev/null || echo '{}' >"$tmp/screen"; } &
   wait
   field() { sed -n "s/^$1: *//p" "$tmp/tv" | head -1 | sed 's/ *$//'; }
-  local tvvol; tvvol="$(field volume)"
+  local tvvol screen_json; tvvol="$(field volume)"
+  screen_json="$(cat "$tmp/screen")"
+  [[ -n $screen_json ]] || screen_json='{}'
   jq -n \
     --arg backend "$MEDIA_TV" --arg rc "$(cat "$tmp/tv.rc")" \
     --arg power "$(field power)" --arg app "$(field app)" --arg name "$(field tv)" \
     --arg tvvol "${tvvol%% *}" --arg tvmuted "$([[ $tvvol == *muted* ]] && echo 1)" \
     --arg vol "$(tr -d '[:space:]' <"$tmp/vol")" --arg mute "$(tr -d '[:space:]' <"$tmp/mute")" \
     --arg play "$(tr -d '[:space:]' <"$tmp/play")" --arg sonos "$SONOS" \
-    --arg scenes "$(scene_list)" '
+    --arg scenes "$(scene_list)" --argjson screen "$screen_json" '
     def num: if test("^[0-9]+$") then tonumber else null end;
     {
       tv: {
@@ -119,6 +128,7 @@ status_json() {
         host: $sonos, reachable: ($vol | num) != null,
         volume: ($vol | num), muted: ($mute == "on"), playback: $play
       },
+      screen: $screen,
       scenes: ($scenes | split("\n") | map(select(. != "") | split("\t") | {name: .[0], description: (.[1] // "")}))
     }'
 }
@@ -188,6 +198,10 @@ main() {
              exec cast seek "$1" ;;
     videos)  videos_json ;;
     gui)     omarchy-shell eyad.media caster ;;
+    screen)  exec tv-screen "$@" ;;
+    headless) exec tv-screen headless "$@" ;;
+    devmode) [[ $TV == lgtv ]] || die "devmode is for LG webOS TVs only"
+             exec lgtv devmode "$@" ;;
     wait-tv) wait_tv "$@" ;;
     firewall) [[ ${1:-add} == @(add|remove) ]] || die "usage: media firewall [remove]"; firewall "${1:-add}" ;;
     scenes)  [[ -d $SCENES ]] && ls "$SCENES" || true ;;

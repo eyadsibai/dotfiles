@@ -112,6 +112,8 @@ Panel {
     function volumeDown(): void { media.nudgeVolume(-5) }
     function toggleMute(): void { media.toggleMute() }
     function togglePower(): void { media.toggleTvPower() }
+    function toggleScreen(): void { media.toggleScreen() }
+    function toggleHeadless(): void { media.toggleHeadless() }
     function caster(): void { root.openCaster() }
   }
 
@@ -120,8 +122,8 @@ Panel {
     anchors.fill: parent
     bar: root.bar
     text: root.tvGlyph
-    opacity: media.tvOn ? 1.0 : 0.55
-    active: media.tvOn && media.playing
+    opacity: (media.tvOn || media.screenActive) ? 1.0 : 0.55
+    active: (media.tvOn && media.playing) || media.screenActive
     tooltipText: root.opened ? "" : media.summary
     onPressed: function(b) {
       if (b === Qt.MiddleButton) media.toggleMute()
@@ -158,6 +160,9 @@ Panel {
         else if (k === "p") media.toggleTvPower()
         else if (k === "+" || k === "=") media.nudgeVolume(5)
         else if (k === "-") media.nudgeVolume(-5)
+        else if (k === "s") media.toggleScreen()
+        else if (k === "h") media.toggleHeadless()
+        else if (k === "c") root.openCaster()
         else if (k === "o") root.openRemote()
       }
 
@@ -273,6 +278,40 @@ Panel {
 
           ActionRow {
             width: parent.width
+            glyph: "󰍹"
+            label: media.screenActive
+                ? "TV screen · " + (media.screenOutput || media.screenMode || "on")
+                : "Extend screen to TV (s)"
+            detail: media.screenActive
+                ? (media.screenMode === "headless" ? "Virtual monitor active · click to remove"
+                   : "Sunshine + Moonlight · click to disconnect")
+                : "4K wireless display via Sunshine + Moonlight"
+            onActivated: media.toggleScreen()
+            trailing: Component {
+              RowLayout {
+                spacing: Style.space(6)
+
+                PanelActionButton {
+                  visible: !media.screenActive
+                  iconText: "󰍺"
+                  tooltipText: "Virtual monitor only (h)"
+                  foreground: root.foreground
+                  fontFamily: root.fontFamily
+                  onClicked: media.toggleHeadless()
+                }
+
+                ToggleSwitch {
+                  checked: media.screenActive
+                  busy: media.busy && (media.runningLabel.indexOf("wireless TV screen") >= 0 || media.runningLabel.indexOf("virtual screen") >= 0)
+                  foreground: root.foreground
+                  onToggled: media.toggleScreen()
+                }
+              }
+            }
+          }
+
+          ActionRow {
+            width: parent.width
             glyph: "󰑔"
             label: "Remote (Enter)"
             detail: "Touchpad and buttons, typing and YouTube, scenes, casting"
@@ -288,6 +327,7 @@ Panel {
     property string glyph: ""
     property string label: ""
     property string detail: ""
+    property Component trailing: null
     signal activated()
 
     hasCursor: rowMouse.containsMouse
@@ -344,6 +384,12 @@ Panel {
           font.pixelSize: Style.font.caption
           elide: Text.ElideRight
         }
+      }
+
+      Loader {
+        active: row.trailing !== null
+        sourceComponent: row.trailing
+        Layout.alignment: Qt.AlignVCenter
       }
     }
   }
