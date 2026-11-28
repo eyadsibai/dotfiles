@@ -12,7 +12,9 @@
 # The hook opens /opt/spotify to spicetify only from Spotify's next install or upgrade
 # on, so a Spotify that was there before the hook is opened here.
 #
-# The firewall only gains rules: one that's listed and missing is added, none is removed.
+# Rules from arch/<host>.ufw carry `comment=646f7466696c6573` ("dotfiles") in ufw's
+# user.rules so `just switch` can both add missing ones and remove dropped ones without
+# touching Omarchy's rules (53317, allow-docker-dns) or rules added by other tools.
 #
 # usage: host-system [--check]   --check lists what differs and exits 1 if anything does
 set -euo pipefail
@@ -39,17 +41,54 @@ if [[ -d /opt/spotify/Apps ]] && {
   todo+=(spotify-writable)
 fi
 
-# The lines of arch/<host>.ufw ("<tcp|udp> <port> <from>") that ufw has no rule for,
-# going by its own record of them, which takes no root to read
+# Reconcile arch/<host>.ufw ("<tcp|udp> <port> <from>") against ufw's user.rules,
+# which takes no root to read. Managed rules carry `comment=646f7466696c6573` ("dotfiles").
+ufw_tag="646f7466696c6573"
 missing_rules=()
-if [[ -f $ufw_list ]] && command -v ufw >/dev/null; then
-  have=$(sed -n 's/^### tuple ### //p' "$ufw_rules" 2>/dev/null | sed 's/ comment=.*//') || true
-  while read -r proto port from; do
-    grep -qxF "allow $proto $port 0.0.0.0/0 any $from in" <<<"$have" ||
-      missing_rules+=("$proto $port $from")
-  done < <(grep -Ev '^[[:space:]]*(#|$)' "$ufw_list")
+extra_rules=()
+if [[ -f $ufw_list || -r $ufw_rules ]] && command -v ufw >/dev/null; then
+  tuples=$(sed -n 's/^### tuple ### //p' "$ufw_rules" 2>/dev/null || true)
+  wanted=()
+  if [[ -f $ufw_list ]]; then
+    while read -r proto port from; do
+      [[ -n ${proto:-} ]] || continue
+      wanted+=("$proto $port $from")
+      grep -qxF "allow $proto $port 0.0.0.0/0 any $from in comment=$ufw_tag" <<<"$tuples" ||
+        missing_rules+=("$proto $port $from")
+    done < <(grep -Ev '^[[:space:]]*(#|$)' "$ufw_list")
+  fi
+
+  # One-time migration on hosts that already had an arch/<host>.ufw before rules carried
+  # `comment=dotfiles` (Omarchy's own uncommented rules are only 53317/tcp and 53317/udp).
+  migrating=false
+  if [[ -f $ufw_list && -e /etc/arch-release ]] && ! grep -qF "comment=$ufw_tag" <<<"$tuples"; then
+    migrating=true
+  fi
+
+  while IFS= read -r line; do
+    [[ -n $line ]] || continue
+    owned=false
+    if [[ $line == *" in comment=$ufw_tag" ]]; then
+      owned=true
+      spec=${line% comment=*}
+    elif $migrating && [[ $line != *" comment="* && $line == *" in" ]]; then
+      spec=$line
+      if [[ $spec != "allow tcp 53317 0.0.0.0/0 any 0.0.0.0/0 in" &&
+            $spec != "allow udp 53317 0.0.0.0/0 any 0.0.0.0/0 in" ]]; then
+        owned=true
+      fi
+    fi
+    if $owned && [[ $spec =~ ^allow[[:space:]]+(tcp|udp)[[:space:]]+([^[:space:]]+)[[:space:]]+0\.0\.0\.0/0[[:space:]]+any[[:space:]]+([^[:space:]]+)[[:space:]]+in$ ]]; then
+      cand="${BASH_REMATCH[1]} ${BASH_REMATCH[2]} ${BASH_REMATCH[3]}"
+      if ((${#wanted[@]} == 0)) || ! printf '%s\n' "${wanted[@]}" | grep -qxF "$cand"; then
+        extra_rules+=("$cand")
+      fi
+    fi
+  done <<<"$tuples"
 fi
-[[ ${#missing_rules[@]} -eq 0 ]] || todo+=(firewall)
+if (( ${#missing_rules[@]} > 0 || ${#extra_rules[@]} > 0 )); then
+  todo+=(firewall)
+fi
 
 # What installing the repo's $1 over $2 changes
 show() {
@@ -75,7 +114,11 @@ for t in "${todo[@]}"; do
     firewall)
       for rule in "${missing_rules[@]}"; do
         read -r proto port from <<<"$rule"
-        echo "the firewall doesn't let in $proto port $port from $from ($ufw_list)"
+        echo "the firewall needs $proto port $port from $from ($ufw_list)"
+      done
+      for rule in "${extra_rules[@]}"; do
+        read -r proto port from <<<"$rule"
+        echo "the firewall still has $proto port $port from $from (removed from $ufw_list)"
       done
       ;;
   esac
@@ -100,7 +143,11 @@ for t in "${todo[@]}"; do
     firewall)
       for rule in "${missing_rules[@]}"; do
         read -r proto port from <<<"$rule"
-        sudo ufw allow from "$from" to any port "$port" proto "$proto"
+        sudo ufw allow from "$from" to any port "$port" proto "$proto" comment dotfiles
+      done
+      for rule in "${extra_rules[@]}"; do
+        read -r proto port from <<<"$rule"
+        sudo ufw delete allow from "$from" to any port "$port" proto "$proto"
       done
       ;;
   esac

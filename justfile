@@ -128,7 +128,7 @@ home-preview name=host:
 home-backup name=host:
     @scripts/home-preview {{name}} --backup
 
-# Arch and spark: install the root-owned files (nix.conf, on Arch the Spotify hook) that differ from arch/ and add the firewall rules arch/<host>.ufw lists that are missing; `just switch` runs it, and `--check` only lists them
+# Arch and spark: install the root-owned files (nix.conf, on Arch the Spotify hook) that differ from arch/ and reconcile arch/<host>.ufw with ufw; `just switch` runs it, and `--check` only lists them
 [group('home')]
 host-system *args:
     @scripts/host-system {{args}}

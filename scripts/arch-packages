@@ -43,7 +43,17 @@ listed() {
 }
 
 omarchy_packages() {
-  cat "${OMARCHY_PATH:-/usr/share/omarchy}"/install/*.packages | sed 's/#.*//' | tr -s ' \t' '\n' | csort -u
+  local arch f
+  arch=$(uname -m)
+  local -a files=()
+  for f in "${OMARCHY_PATH:-/usr/share/omarchy}"/install/*.packages; do
+    [[ -f $f ]] || continue
+    [[ $arch != aarch64 && ${f##*/} == *aarch64* ]] && continue
+    [[ $arch != x86_64 && ${f##*/} == *x86_64* ]] && continue
+    files+=("$f")
+  done
+  ((${#files[@]})) || return 1
+  cat "${files[@]}" | sed 's/#.*//' | tr -s ' \t' '\n' | csort -u
 }
 
 # Explicitly installed, minus what Omarchy installs on every machine. Fails rather than
@@ -334,7 +344,22 @@ review_dropped() {
   fi
 }
 
+# Remove one or more packages along with any split <pkg>-debug package makepkg/yay
+# installed beside them (--asdeps with no reverse dependency, so pacman -Rns misses it).
+uninstall_pkgs() {
+  local p
+  local -a rm_pkgs=()
+  for p in "$@"; do
+    rm_pkgs+=("$p")
+    if pacman -Qq "$p-debug" &>/dev/null; then
+      rm_pkgs+=("$p-debug")
+    fi
+  done
+  sudo pacman -Rns "${rm_pkgs[@]}"
+}
+
 review_unlisted() {
+  local batch_mode=${1:-}
   local unlisted p desc date needed choice
   mapfile -t unlisted < <(changes 2>/dev/null | sed -n 's/^+//p')
   ((${#unlisted[@]})) || return 0
@@ -343,7 +368,33 @@ review_unlisted() {
     return 0
   fi
   echo
-  echo "${#unlisted[@]} package(s) installed and not in $list:"
+  echo "${#unlisted[@]} package(s) installed and not in $list: ${unlisted[*]}"
+  if [[ $batch_mode == batch-new ]] && ((${#unlisted[@]} > 1)); then
+    local bulk
+    bulk=$(gum choose --header "Installed packages not in $list:" \
+      "Uninstall all (${#unlisted[@]}) with sudo pacman -Rns" \
+      "Review one by one" \
+      "Add all (${#unlisted[@]}) to $list" \
+      "Skip for now") || bulk="Skip for now"
+    case $bulk in
+      "Uninstall all"*)
+        uninstall_pkgs "${unlisted[@]}" || echo "  not uninstalled"
+        return 0
+        ;;
+      "Add all"*)
+        for p in "${unlisted[@]}"; do
+          add_to_list "$p"
+        done
+        echo "  added ${#unlisted[@]} package(s) to $list"
+        return 0
+        ;;
+      "Review one by one") ;;
+      *)
+        echo "  skipped; asked again next switch"
+        return 0
+        ;;
+    esac
+  fi
   for p in "${unlisted[@]}"; do
     desc=$(pacman_field "$p" Description)
     date=$(pacman_field "$p" 'Install Date')
@@ -362,7 +413,7 @@ review_unlisted() {
     case $choice in
       "Add to $common") add_to_file "$common" "$p" && echo "  added to $common" ;;
       Add*) add_to_list "$p" && echo "  added to $list" ;;
-      Uninstall*) sudo pacman -Rns "$p" || echo "  not uninstalled" ;;
+      Uninstall*) uninstall_pkgs "$p" || echo "  not uninstalled" ;;
       *) echo "  left; asked again next switch" ;;
     esac
   done
@@ -371,7 +422,7 @@ review_unlisted() {
 case $cmd in
   install)
     review_dropped batch-new
-    review_unlisted
+    review_unlisted batch-new
     # A package that didn't install shouldn't fail the switch that has already happened
     exit 0
     ;;

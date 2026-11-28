@@ -24,6 +24,19 @@ let
     )
   );
   spotifyApplied = "${config.xdg.stateHome}/spotify-theme/applied";
+
+  # Every Omarchy bar plugin linked by this host (`files/<pkg>/.config/omarchy/plugins`).
+  # Quickshell loads plugins once at startup, so when any plugin file changes a switch
+  # triggers `omarchy-restart-shell` in the background; untouched switches don't blink the bar.
+  shellPluginDirs = lib.filter builtins.pathExists (
+    map (pkg: ../../files + "/${pkg}/.config/omarchy/plugins") config.my.files
+  );
+  shellPluginInputs = builtins.hashString "sha256" (
+    lib.concatMapStrings (f: "${toString f}:${builtins.hashFile "sha256" f}\n") (
+      lib.concatMap lib.filesystem.listFilesRecursive shellPluginDirs
+    )
+  );
+  shellPluginsApplied = "${config.xdg.stateHome}/omarchy-shell/plugins-applied";
 in
 {
   imports = [
@@ -161,6 +174,28 @@ in
         [ "$(cat ${spotifyApplied} 2>/dev/null)" != ${spotifyInputs} ]
     }; then
       run /usr/bin/systemctl --user start --no-block spotify-theme.service || true
+    fi
+  '';
+
+  systemd.user.services.omarchy-shell-reload = {
+    Unit.Description = "Restart the Omarchy shell after bar plugin changes";
+    Service = {
+      Type = "oneshot";
+      Environment = [
+        "PATH=${config.home.profileDirectory}/bin:/usr/share/omarchy/bin:/usr/local/bin:/usr/bin"
+      ];
+      ExecStart = "/usr/share/omarchy/bin/omarchy-restart-shell";
+      ExecStartPost = "/usr/bin/sh -c 'mkdir -p ${dirOf shellPluginsApplied} && echo ${shellPluginInputs} > ${shellPluginsApplied}'";
+    };
+  };
+  home.activation.omarchyShellReload = lib.hm.dag.entryAfter [ "reloadSystemd" ] ''
+    if [ "$(cat ${shellPluginsApplied} 2>/dev/null)" != ${shellPluginInputs} ]; then
+      if [ -d "''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/hypr" ] && [ -x /usr/share/omarchy/bin/omarchy-restart-shell ]; then
+        run /usr/bin/systemctl --user start --no-block omarchy-shell-reload.service || true
+      else
+        run mkdir -p "${dirOf shellPluginsApplied}"
+        echo ${shellPluginInputs} > "${shellPluginsApplied}"
+      fi
     fi
   '';
 }
