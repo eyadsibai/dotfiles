@@ -1443,11 +1443,11 @@
     "omarchy-meetplanner": {
       "flake": false,
       "locked": {
-        "lastModified": 1795957706,
-        "narHash": "sha256-odGR0O5UGhfPj8NPpVioR4B/I9LNhcL+T31f3Q0G+qg=",
+        "lastModified": 1795962534,
+        "narHash": "sha256-5Zu5aYuAchXiTNVYdml7mcOKDFewHT/OtRFqHL14xqM=",
         "owner": "eyadsibai",
         "repo": "omarchy-meetplanner",
-        "rev": "a93792af59b15b0c19df2ebcbbcf077990f9117a",
+        "rev": "df5174251bce4669457fe0ba1d336fdb759e4f02",
         "type": "github"
       },
       "original": {
