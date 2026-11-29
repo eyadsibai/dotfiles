@@ -65,8 +65,12 @@ fi
 # The defaults recorded in the repo are shared by every machine; one still on an older
 # Omarchy would merge its older defaults backwards over the newer ones
 recorded=$(cat omarchy-defaults/VERSION 2>/dev/null || echo 0)
-# 4.5.0-rc3 sorts before 4.5.0 once written 4.5.0~rc3
-if [[ $(printf '%s\n' "${recorded/-/\~}" "${version/-/\~}" | sort -V | head -1) != "${recorded/-/\~}" ]]; then
+# Pre-releases (4.5.0-rc3) sort before 4.5.0 once written 4.5.0~rc3, while Arch pkgrels
+# (4.5.0-3) stay hyphenated so they sort after 4.5.0.
+ver_key() { sed -E 's/-(alpha|beta|rc)/~\1/' <<<"$1"; }
+rec_key=$(ver_key "$recorded")
+ver_now=$(ver_key "$version")
+if [[ $(printf '%s\n' "$rec_key" "$ver_now" | sort -V | head -1) != "$rec_key" ]]; then
   echo "This machine runs Omarchy $version, older than the $recorded the defaults were recorded from; update Omarchy first."
   exit 0
 fi

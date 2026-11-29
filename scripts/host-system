@@ -16,13 +16,23 @@
 # user.rules so `just switch` can both add missing ones and remove dropped ones without
 # touching Omarchy's rules (53317, allow-docker-dns) or rules added by other tools.
 #
-# usage: host-system [--check]   --check lists what differs and exits 1 if anything does
+# usage: host-system [--check] [host]   --check lists what differs and exits 1 if anything does
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+check_only=false
+host=$(hostname -s)
+for arg in "$@"; do
+  case $arg in
+    --check) check_only=true ;;
+    -*) echo "usage: host-system [--check] [host]" >&2; exit 2 ;;
+    *) host=$arg ;;
+  esac
+done
+
 nix_conf=/etc/nix/nix.conf
 hook=/etc/pacman.d/hooks/spicetify.hook
-ufw_list=arch/$(hostname -s).ufw
+ufw_list=arch/$host.ufw
 ufw_rules=/etc/ufw/user.rules
 user_group=$(id -gn)
 
@@ -99,7 +109,7 @@ show() {
   fi
 }
 
-if [[ ${1:-} == --check ]]; then
+if $check_only; then
   for t in "${todo[@]}"; do echo "differs: $t"; done
   [[ ${#todo[@]} -eq 0 ]]
   exit

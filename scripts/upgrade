@@ -63,6 +63,7 @@ arch=false
 [[ -e /etc/arch-release ]] && arch=true
 apt=false
 [[ -x /usr/bin/apt-get ]] && apt=true
+omarchy_updated=false
 host=$(hostname -s)
 
 # Paths with uncommitted changes, NUL-separated so any file name survives
@@ -236,8 +237,10 @@ if $arch; then
     # Wherever no default is on record yet, the one from before the update is taken
     # now, so the review below has something to measure the update against
     scripts/omarchy-defaults init
+    pre_omarchy=$(omarchy-version 2>/dev/null || true)
     echo "If it offers a reboot at the end, say no: this script offers one when it's done."
     omarchy update || { ask "omarchy update failed. Continue with the follow-up steps?" false || exit 1; }
+    [[ $(omarchy-version 2>/dev/null || true) != "$pre_omarchy" ]] && omarchy_updated=true
   fi
 
   # 4. Detached links and migrations that touched linked files
@@ -291,13 +294,11 @@ if ((${#ours[@]} + ${#again[@]})); then
   fi
 fi
 
-# 8. Switch
+# 8. Switch (`just switch` runs omarchy-links guard first on Arch)
 step "just switch"
 switched=false
 if ask "Build and activate this machine's configuration now?"; then
-  if ! $arch || scripts/omarchy-links guard; then
-    if just switch; then switched=true; else echo "The switch failed; see above."; fi
-  fi
+  if just switch; then switched=true; else echo "The switch failed; see above."; fi
 fi
 
 # 9. Prune unused mise tool versions and stale tracked-config links (after switch so
@@ -353,7 +354,11 @@ if ((${#rest[@]})); then
   git status --short -- "${rest[@]}"
   if ask "Commit these?" false; then
     subject=""
-    $arch && subject="omarchy: follow the $(omarchy-version) update"
+    if ((${#rest[@]} == 1)) && [[ ${rest[0]} == @(arch|apt)/"$host".packages ]]; then
+      subject="$host: update package list"
+    elif $arch && { $omarchy_updated || printf '%s\n' "${rest[@]}" | grep -q '^omarchy-defaults/'; }; then
+      subject="omarchy: follow the $(omarchy-version) update"
+    fi
     msg=$(gum input --width 80 --value "$subject" --placeholder "commit message")
     [[ -n $msg ]] && git add -- "${rest[@]}" && git commit -m "$msg" -- "${rest[@]}"
   fi
