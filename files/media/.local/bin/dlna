@@ -29,6 +29,10 @@ import urllib.parse
 import urllib.request
 from xml.sax.saxutils import escape
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "share", "media"))
+import tvcommon  # noqa: E402
+
 PORT = int(os.environ.get("DLNA_PORT", "8765"))
 FETCHED = threading.Event()  # set when the TV requests the file
 AVT = "urn:schemas-upnp-org:service:AVTransport:1"
@@ -130,73 +134,26 @@ def find_subs(path):
 
 def make_handler(path, mime, subs=None, subs_url=None):
     """Serve the video (with Range support: TVs seek with Range requests) and its subtitles."""
-    size = os.path.getsize(path)
 
     class H(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
 
-        def _send(self, body):
-            start, end = 0, size - 1
-            m = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
-            if m and (m.group(1) or m.group(2)):
-                if m.group(1):
-                    start = int(m.group(1))
-                    end = int(m.group(2)) if m.group(2) else size - 1
-                else:
-                    start = max(0, size - int(m.group(2)))
-                end = min(end, size - 1)
-                if size == 0 or start >= size or start > end:
-                    self.send_error(416)
-                    return
-                self.send_response(206)
-                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-            else:
-                self.send_response(200)
-            self.send_header("Content-Type", mime)
-            self.send_header("Accept-Ranges", "bytes")
-            self.send_header("Content-Length", str(end - start + 1))
-            self.send_header("transferMode.dlna.org", "Streaming")
-            self.send_header("contentFeatures.dlna.org",
-                             "DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000")
-            if subs_url:
-                self.send_header("CaptionInfo.sec", subs_url)  # how LG and Samsung find subtitles
-            self.end_headers()
-            if not body:
-                return
-            with open(path, "rb") as f:
-                f.seek(start)
-                left = end - start + 1
-                try:
-                    while left > 0:
-                        chunk = f.read(min(1 << 20, left))
-                        if not chunk:
-                            break
-                        self.wfile.write(chunk)
-                        left -= len(chunk)
-                except (BrokenPipeError, ConnectionResetError):
-                    pass
-
         def _subs(self, body):
             with open(subs, "rb") as f:
                 data = f.read()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/srt")
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            if body:
-                self.wfile.write(data)
+            tvcommon.serve_bytes(self, data, "text/srt", body=body)
 
         def do_GET(self):
             if subs and self.path.endswith(".srt"):
                 return self._subs(True)
             FETCHED.set()
-            self._send(True)
+            tvcommon.serve_range_file(self, path, mime, body=True, subs_url=subs_url)
 
         def do_HEAD(self):
             if subs and self.path.endswith(".srt"):
                 return self._subs(False)
-            self._send(False)
+            tvcommon.serve_range_file(self, path, mime, body=False, subs_url=subs_url)
 
     return H
 
@@ -214,9 +171,7 @@ def cast(host, path, subs=None):
     subs = subs or find_subs(path)
     signal.signal(signal.SIGTERM, interrupt)  # the bar widget stops a cast with SIGTERM
     mime = mimetypes.guess_type(path)[0] or "video/mp4"
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        probe.connect((host, 9))
-        my_ip = probe.getsockname()[0]
+    my_ip = tvcommon.local_ip_for(host)
     name = os.path.basename(path)
     url = f"http://{my_ip}:{PORT}/{urllib.parse.quote(name)}"
     subs_url = f"http://{my_ip}:{PORT}/subtitles.srt" if subs else None
@@ -225,14 +180,7 @@ def cast(host, path, subs=None):
     except OSError as e:
         die(f"can't listen on port {PORT}: {e}")
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    sub_res = (f'<res protocolInfo="http-get:*:text/srt:*">{escape(subs_url)}</res>'
-               f'<sec:CaptionInfoEx sec:type="srt">{escape(subs_url)}</sec:CaptionInfoEx>') if subs else ""
-    didl = ('<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" '
-            'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" '
-            'xmlns:sec="http://www.sec.co.kr/">'
-            f'<item id="0" parentID="-1" restricted="1"><dc:title>{escape(name)}</dc:title>'
-            '<upnp:class>object.item.videoItem</upnp:class>'
-            f'<res protocolInfo="http-get:*:{mime}:*">{escape(url)}</res>{sub_res}</item></DIDL-Lite>')
+    didl = tvcommon.didl_video_metadata(name, url, mime, subs_url=subs_url)
     ctrl = find_service(host, AVT)
     soap(ctrl, AVT, "Stop", {"InstanceID": 0}, soft=True)  # clear a session left stuck by an earlier run
     soap(ctrl, AVT, "SetAVTransportURI",

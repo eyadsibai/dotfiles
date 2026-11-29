@@ -59,6 +59,10 @@ import urllib.parse
 import urllib.request
 import uuid
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "share" / "media"))
+import tvcommon  # noqa: E402
+
 CONF_DIR = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", pathlib.Path.home() / ".config")) / "lgtv"
 KEYFILE = CONF_DIR / "client-key"
 CONFFILE = CONF_DIR / "config.json"
@@ -86,15 +90,11 @@ def die(msg):
 
 
 def load_conf():
-    try:
-        return json.loads(CONFFILE.read_text())
-    except Exception:
-        return {}
+    return tvcommon.read_json(CONFFILE)
 
 
 def save_conf(conf):
-    CONF_DIR.mkdir(parents=True, exist_ok=True)
-    CONFFILE.write_text(json.dumps(conf, indent=2) + "\n")
+    tvcommon.write_json(CONFFILE, conf, indent=2)
 
 
 def migrate_old_key():
@@ -708,12 +708,10 @@ async def cmd_open(tv, args):
 
 
 def youtube_id(s):
-    m = re.search(r"(?:v=|youtu\.be/|/shorts/|/embed/|/live/)([\w-]{11})", s)
-    if m:
-        return m.group(1)
-    if re.fullmatch(r"[\w-]{11}", s):
-        return s
-    die(f"can't find a YouTube video id in {s!r}")
+    try:
+        return tvcommon.parse_youtube_id(s)
+    except ValueError as e:
+        die(str(e))
 
 
 # The YouTube app ignores video ids passed at launch now, so play the way a
@@ -975,14 +973,10 @@ MOUSE_TOKENS = re.compile(r"\x1b\[1;2([ABCD])|\x1b\[([ABCD])|\x1b\[([56])~|\x1b|
 
 
 async def cmd_remote(tv, args):
-    import termios
-    import tty
     if not sys.stdin.isatty():
         die("remote needs a terminal")
     print(REMOTE_HELP)
     sock = await tv.buttons()
-    fd = sys.stdin.fileno()
-    old = termios.tcgetattr(fd)
     loop = asyncio.get_running_loop()
     state = {"typing": False, "tv_keyboard": False, "mouse": False}
 
@@ -1062,42 +1056,40 @@ async def cmd_remote(tv, args):
                                  "uri": "ssap://com.webos.service.ime/registerRemoteKeyboard"}))
     watch = asyncio.create_task(reader())
     try:
-        tty.setraw(fd)
-        mode_line()
-        while True:
-            s = (await loop.run_in_executor(None, os.read, fd, 1024)).decode(errors="ignore")
-            if not s or s in ("\x03", "\x04"):
-                break
-            if state["mouse"]:
-                await mouse_input(s)
-            elif s == "\t":
-                state["typing"] = not state["typing"]
-                mode_line()
-            elif state["typing"]:
-                if s == "\x1b":
-                    state["typing"] = False
+        with tvcommon.raw_terminal() as fd:
+            mode_line()
+            while True:
+                s = (await loop.run_in_executor(None, os.read, fd, 1024)).decode(errors="ignore")
+                if not s or s in ("\x03", "\x04"):
+                    break
+                if state["mouse"]:
+                    await mouse_input(s)
+                elif s == "\t":
+                    state["typing"] = not state["typing"]
                     mode_line()
-                elif s in ARROWS:
-                    await press(sock, ARROWS[s])
-                elif s in ("\r", "\n"):
-                    await send("ssap://com.webos.service.ime/sendEnterKey")
-                elif s in ("\x7f", "\x08"):
-                    await send("ssap://com.webos.service.ime/deleteCharacters", {"count": 1})
-                elif s.isprintable():  # one key, or a whole pasted string
-                    await send("ssap://com.webos.service.ime/insertText", {"text": s, "replace": 0})
-            elif s == "q":
-                break
-            elif s == "c":
-                state["mouse"] = True
-                mode_line()
-                await move(sock, 0, 0)  # wakes the pointer so it shows up
-            elif s in REMOTE_KEYS:
-                await press(sock, REMOTE_KEYS[s])
+                elif state["typing"]:
+                    if s == "\x1b":
+                        state["typing"] = False
+                        mode_line()
+                    elif s in ARROWS:
+                        await press(sock, ARROWS[s])
+                    elif s in ("\r", "\n"):
+                        await send("ssap://com.webos.service.ime/sendEnterKey")
+                    elif s in ("\x7f", "\x08"):
+                        await send("ssap://com.webos.service.ime/deleteCharacters", {"count": 1})
+                    elif s.isprintable():  # one key, or a whole pasted string
+                        await send("ssap://com.webos.service.ime/insertText", {"text": s, "replace": 0})
+                elif s == "q":
+                    break
+                elif s == "c":
+                    state["mouse"] = True
+                    mode_line()
+                    await move(sock, 0, 0)  # wakes the pointer so it shows up
+                elif s in REMOTE_KEYS:
+                    await press(sock, REMOTE_KEYS[s])
     finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, old)
         watch.cancel()
         await sock.close()
-        print()
 
 
 async def cmd_pipe(tv, args):
@@ -1345,19 +1337,11 @@ async def cmd_pair(tv, args):
 # ---------- no websocket needed ----------
 
 def cmd_on(args):
-    mac = load_conf().get("mac")
+    conf = load_conf()
+    mac = conf.get("mac")
     if not mac:
         die("no MAC address saved yet; run any lgtv command once while the TV is on")
-    packet = b"\xff" * 6 + bytes.fromhex(mac.replace(":", "")) * 16
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-    host = load_conf().get("host", "")
-    targets = {"255.255.255.255"}
-    if host.count(".") == 3:
-        targets.add(host.rsplit(".", 1)[0] + ".255")
-    for t in targets:
-        for port in (9, 7):
-            s.sendto(packet, (t, port))
+    tvcommon.send_wol(mac, conf.get("host", ""))
     print("wake packet sent (needs TV setting: General > Devices > TV Management/Mobile TV On > Turn on via Wi-Fi)")
 
 

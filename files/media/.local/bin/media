@@ -10,7 +10,7 @@
 #   media seek <secs|H:MM:SS>    jump to a point in what's being cast
 #   media videos                 recent videos to cast, as JSON (for the bar widget)
 #   media gui                    open the caster window (library, queue, links)
-#   media screen [on|off|toggle|headless|status|pair]
+#   media screen [on|off|toggle|audio|headless|status|pair]
 #                                wireless 4K extended screen (Sunshine + Moonlight on the TV)
 #   media headless [on|off|toggle]
 #                                toggle just the virtual Hyprland `TV` monitor

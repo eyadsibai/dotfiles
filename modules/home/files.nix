@@ -17,6 +17,7 @@ let
     "tests"
     ".stow-local-ignore"
     ".ruff_cache"
+    "__pycache__"
   ];
 
   # Every file under dir, as paths relative to it

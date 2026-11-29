@@ -18,14 +18,16 @@
 Options for play/add: --transcode always converts with ffmpeg; --no-subs skips subtitles.
 
 Files the TV plays as they are go to it directly, so it can seek in them. Others are
-converted on the fly with ffmpeg (H.264/AAC in MPEG-TS). Links go through yt-dlp. A
-subtitle file next to a video (movie.srt, movie.en.srt, .ass, .vtt), or a text subtitle
-track inside it, is sent along. The position of every video is remembered, and playing it
-again continues from there.
+converted on the fly with ffmpeg into MPEG-TS — using VA-API or NVENC hardware HEVC/H.264
+up to 4K 10-bit when a GPU encoder is available, or software libx264 otherwise. Links go
+through yt-dlp. A subtitle file next to a video (movie.srt, movie.en.srt, .ass, .vtt), or
+a text subtitle track inside it, is sent along. The position of every video is remembered,
+and playing it again continues from there.
 
 A background service (`cast daemon`) owns the TV; any command starts it. It listens on
 TCP $DLNA_PORT (default 8765), the port `media firewall` opens for the TV.
-Settings: CAST_HOST (the TV's address; default: `media tv host`).
+Settings: CAST_HOST (the TV's address; default: `media tv host`),
+CAST_HWENC (auto|vaapi|nvenc|off; default: auto).
 """
 import http.server
 import importlib.util
@@ -48,6 +50,9 @@ from xml.sax.saxutils import escape
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.dont_write_bytecode = True  # no __pycache__ next to the scripts
+sys.path.insert(0, os.path.join(HERE, "..", "share", "media"))
+import tvcommon  # noqa: E402
+
 _dlna_path = os.path.join(HERE, "dlna")
 _dlna_spec = importlib.util.spec_from_loader("dlna", SourceFileLoader("dlna", _dlna_path))
 dlna = importlib.util.module_from_spec(_dlna_spec)
@@ -116,20 +121,8 @@ def fmt_time(secs):
 _pos_lock = threading.Lock()
 
 
-def load_json(path, default):
-    try:
-        with open(path) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return default
-
-
-def save_json(path, data):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(data, f)
-    os.replace(tmp, path)
+load_json = tvcommon.read_json
+save_json = tvcommon.write_json
 
 
 def saved_position(src):
@@ -179,13 +172,77 @@ def direct_ok(info):
     return any(fmt.startswith(c) for c in DIRECT_CONTAINERS) and video_ok and audio_ok, v, a
 
 
-def video_args(v, force=False):
-    """ffmpeg video options for MPEG-TS: copy H.264/HEVC as is, convert the rest."""
-    codec, pix = (v or {}).get("codec_name"), (v or {}).get("pix_fmt") or ""
-    if not force and (codec == "hevc" or codec == "h264" and "10" not in pix):
-        return ["-c:v", "copy"]
+_hw_lock = threading.Lock()
+_hw_cached = None  # False once probed and unavailable, else (kind, encoder, device_or_none)
+
+
+def sw_video_args():
     return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-maxrate", "20M", "-bufsize", "40M",
             "-pix_fmt", "yuv420p", "-profile:v", "high", "-vf", "scale='min(1920,iw)':-2"]
+
+
+def hw_encoder():
+    """Probe once for a working GPU encoder (NVENC or VA-API); None when software should be used."""
+    global _hw_cached
+    pref = (os.environ.get("CAST_HWENC") or "auto").strip().lower()
+    if pref in ("off", "none", "cpu", "0", "false"):
+        return None
+    with _hw_lock:
+        if _hw_cached is not None:
+            return _hw_cached or None
+        found = None
+        src = ["-f", "lavfi", "-i", "color=c=black:s=128x128:d=0.1", "-frames:v", "1"]
+        if pref in ("auto", "nvenc") and os.path.exists("/dev/nvidia0"):
+            for enc in ("hevc_nvenc", "h264_nvenc"):
+                r = run(["ffmpeg", "-hide_banner", "-loglevel", "error", *src, "-c:v", enc, "-f", "null", "-"], timeout=5)
+                if r.returncode == 0:
+                    found = ("nvenc", enc, None)
+                    break
+        if found is None and pref in ("auto", "vaapi"):
+            try:
+                nodes = sorted(
+                    os.path.join("/dev/dri", n) for n in os.listdir("/dev/dri") if n.startswith("renderD")
+                )
+            except OSError:
+                nodes = []
+            for dev in nodes:
+                for enc in ("hevc_vaapi", "h264_vaapi"):
+                    r = run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-vaapi_device", dev,
+                             *src, "-vf", "format=nv12,hwupload", "-c:v", enc, "-f", "null", "-"], timeout=5)
+                    if r.returncode == 0:
+                        found = ("vaapi", enc, dev)
+                        break
+                if found:
+                    break
+        _hw_cached = found if found is not None else False
+        if found:
+            log("hardware encoder:", found[1], found[2] or "")
+        return found
+
+
+def video_plan(v, force=False):
+    """ffmpeg input/output video flags for MPEG-TS: copy H.264/HEVC as is, else GPU encode (with CPU fallback)."""
+    codec, pix = (v or {}).get("codec_name"), (v or {}).get("pix_fmt") or ""
+    if not force and (codec == "hevc" or codec == "h264" and "10" not in pix):
+        return {"pre": [], "vargs": ["-c:v", "copy"], "fallback": None}
+    sw = sw_video_args()
+    hw = hw_encoder()
+    if not hw:
+        return {"pre": [], "vargs": sw, "fallback": None}
+    kind, enc, dev = hw
+    is_hevc = enc.startswith("hevc_")
+    ten_bit = is_hevc and ("10" in pix or "12" in pix)
+    max_w = 3840 if is_hevc else 1920
+    if kind == "vaapi":
+        fmt = "p010" if ten_bit else "nv12"
+        prof = ["-profile:v", "main10"] if ten_bit else (["-profile:v", "high"] if not is_hevc else [])
+        vargs = ["-vf", f"scale='min({max_w},iw)':-2,format={fmt},hwupload", "-c:v", enc, *prof, "-qp", "20"]
+        return {"pre": ["-vaapi_device", dev], "vargs": vargs, "fallback": sw}
+    fmt = "p010le" if ten_bit else "yuv420p"
+    prof = ["-profile:v", "main10"] if ten_bit else []
+    vargs = ["-vf", f"scale='min({max_w},iw)':-2", "-pix_fmt", fmt, "-c:v", enc, *prof,
+             "-preset", "p4", "-cq", "21", "-maxrate", "35M", "-bufsize", "70M"]
+    return {"pre": [], "vargs": vargs, "fallback": sw}
 
 
 def audio_args(a, force=False):
@@ -220,9 +277,10 @@ def find_subs(path, info, tmpdir):
 
 
 def resolve_link(url):
-    """yt-dlp -> title, duration and ffmpeg inputs (url, headers) for the best H.264/AAC streams."""
-    sel = ("bv*[vcodec^=avc1][height<=1080]+ba[acodec^=mp4a]/b[vcodec^=avc1][height<=1080]"
-           "/bv*[height<=1080]+ba/b")
+    """yt-dlp -> title, duration and ffmpeg inputs (url, headers) for the best streams."""
+    max_h = 2160 if (hw_encoder() or (None, ""))[1].startswith("hevc_") else 1080
+    sel = (f"bv*[vcodec^=avc1][height<=1080]+ba[acodec^=mp4a]/b[vcodec^=avc1][height<=1080]"
+           f"/bv*[height<={max_h}]+ba/b")
     r = run(["yt-dlp", "-j", "--no-playlist", "--no-warnings", "-f", sel, url], timeout=90)
     if r.returncode:
         err = (r.stderr.strip().splitlines() or ["yt-dlp failed"])[-1]
@@ -273,9 +331,11 @@ class Media:
             if token == self.token:
                 self.stream_done = True
 
-    def ffmpeg(self, offset, stream_cfg=None):
+    def ffmpeg(self, offset, stream_cfg=None, software_fallback=False):
         s = stream_cfg if stream_cfg is not None else self.stream
-        cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin"]
+        pre = [] if software_fallback else s.get("pre", [])
+        vargs = s["fallback"] if software_fallback and s.get("fallback") else s["vargs"]
+        cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", *pre]
         for src, headers in s["inputs"]:
             if is_url(src):
                 cmd += ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5"]
@@ -285,7 +345,7 @@ class Media:
                 cmd += ["-ss", str(offset)]
             cmd += ["-i", src]
         cmd += ["-map", "0:v:0", "-map", ("1" if len(s["inputs"]) > 1 else "0") + ":a:0?"]
-        cmd += s["vargs"] + s["aargs"] + ["-f", "mpegts", "-muxdelay", "0", "pipe:1"]
+        cmd += vargs + s["aargs"] + ["-f", "mpegts", "-muxdelay", "0", "pipe:1"]
         return cmd
 
 
@@ -318,17 +378,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         token, file_path, stream_cfg, subs_path = MEDIA.snapshot()
         kind, q = self.route(token)
         if kind == "file" and file_path:
-            return self.serve_file(file_path, body, token, subs_path)
+            mime = MEDIA_MIME.get(os.path.splitext(file_path)[1].lower(), "video/mp4")
+            subs_url = f"http://{self.headers.get('Host')}/subs/{token}/subtitles.srt" if subs_path else None
+            return tvcommon.serve_range_file(self, file_path, mime, body=body, subs_url=subs_url, op="01")
         if kind == "subs" and subs_path:
             with open(subs_path, "rb") as f:
                 data = f.read()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/srt")
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            if body:
-                self.wfile.write(data)
-            return
+            return tvcommon.serve_bytes(self, data, "text/srt", body=body)
         if kind == "stream" and stream_cfg:
             return self.serve_stream(float((q.get("t") or ["0"])[0]), body, token, stream_cfg, subs_path)
         self.send_error(404)
@@ -336,46 +392,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def common_headers(self, mime, op, token, subs_path):
         self.send_header("Content-Type", mime)
         self.send_header("transferMode.dlna.org", "Streaming")
-        self.send_header("contentFeatures.dlna.org", f"DLNA.ORG_OP={op};DLNA.ORG_FLAGS=01700000000000000000000000000000")
+        self.send_header("contentFeatures.dlna.org", f"DLNA.ORG_OP={op};DLNA.ORG_FLAGS={tvcommon.DLNA_FLAGS}")
         if subs_path:
             self.send_header("CaptionInfo.sec", f"http://{self.headers.get('Host')}/subs/{token}/subtitles.srt")
-
-    def serve_file(self, path, body, token, subs_path):
-        size = os.path.getsize(path)
-        start, end = 0, size - 1
-        m = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
-        if m and (m.group(1) or m.group(2)):
-            if m.group(1):
-                start = int(m.group(1))
-                end = int(m.group(2)) if m.group(2) else size - 1
-            else:
-                start = max(0, size - int(m.group(2)))
-            end = min(end, size - 1)
-            if size == 0 or start >= size or start > end:
-                self.send_error(416)
-                return
-            self.send_response(206)
-            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-        else:
-            self.send_response(200)
-        self.common_headers(MEDIA_MIME.get(os.path.splitext(path)[1].lower(), "video/mp4"), "01", token, subs_path)
-        self.send_header("Accept-Ranges", "bytes")
-        self.send_header("Content-Length", str(end - start + 1))
-        self.end_headers()
-        if not body:
-            return
-        with open(path, "rb") as f:
-            f.seek(start)
-            left = end - start + 1
-            try:
-                while left > 0:
-                    chunk = f.read(min(1 << 20, left))
-                    if not chunk:
-                        break
-                    self.wfile.write(chunk)
-                    left -= len(chunk)
-            except (BrokenPipeError, ConnectionResetError):
-                pass
 
     def serve_stream(self, offset, body, token, stream_cfg, subs_path):
         self.send_response(200)
@@ -385,42 +404,55 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.close_connection = True
         if not body:
             return
-        p = subprocess.Popen(MEDIA.ffmpeg(offset, stream_cfg), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        with MEDIA.lock:
-            MEDIA.procs.append(p)
-        # Drain stderr continuously so a chatty ffmpeg never deadlocks on a full 64 KB pipe.
-        last_err = [""]
+        for use_sw in (False, True):
+            if use_sw and not stream_cfg.get("fallback"):
+                break
+            p = subprocess.Popen(
+                MEDIA.ffmpeg(offset, stream_cfg, software_fallback=use_sw),
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+            with MEDIA.lock:
+                MEDIA.procs.append(p)
+            # Drain stderr continuously so a chatty ffmpeg never deadlocks on a full 64 KB pipe.
+            last_err = [""]
 
-        def drain_stderr():
+            def drain_stderr(proc=p, sink=last_err):
+                try:
+                    for raw in proc.stderr:
+                        line = raw.decode(errors="ignore").strip()
+                        if line:
+                            sink[0] = line
+                except OSError:
+                    pass
+
+            err_thread = threading.Thread(target=drain_stderr, daemon=True)
+            err_thread.start()
+            complete = False
+            wrote = 0
+            aborted = False
             try:
-                for raw in p.stderr:
-                    line = raw.decode(errors="ignore").strip()
-                    if line:
-                        last_err[0] = line
-            except OSError:
-                pass
-
-        err_thread = threading.Thread(target=drain_stderr, daemon=True)
-        err_thread.start()
-        complete = False
-        try:
-            while True:
-                chunk = p.stdout.read(1 << 16)
-                if not chunk:
-                    complete = p.wait() == 0
-                    break
-                self.wfile.write(chunk)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
-        finally:
-            if p.poll() is None:
-                p.kill()
-                p.wait()
-            err_thread.join(timeout=1)
-            if p.returncode not in (0, None, -9) and last_err[0]:
-                log("ffmpeg:", last_err[0])
-            if complete:
-                MEDIA.mark_stream_done(token)
+                while True:
+                    chunk = p.stdout.read(1 << 16)
+                    if not chunk:
+                        complete = p.wait() == 0
+                        break
+                    self.wfile.write(chunk)
+                    wrote += len(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                aborted = True
+            finally:
+                if p.poll() is None:
+                    p.kill()
+                    p.wait()
+                err_thread.join(timeout=1)
+                if p.returncode not in (0, None, -9) and last_err[0]:
+                    log("ffmpeg:", last_err[0])
+                if complete:
+                    MEDIA.mark_stream_done(token)
+            # Retry once on CPU if the GPU encoder rejected an exotic pixel format before emitting MPEG-TS.
+            if aborted or complete or wrote > 0 or p.returncode in (0, -9):
+                break
+            log("hardware encode produced no output; falling back to libx264")
 
 
 MEDIA_MIME = {".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".mkv": "video/x-matroska",
@@ -640,9 +672,9 @@ class Player:
             if item["kind"] == "url":
                 self.note(gen, "Looking up the link…")
                 link = resolve_link(item["src"])
+                vp = video_plan(link["v"], item.get("transcode"))
                 stream = {"inputs": link["inputs"], "live": link["live"],
-                          "vargs": video_args(link["v"], item.get("transcode")),
-                          "aargs": audio_args(link["a"], item.get("transcode"))}
+                          **vp, "aargs": audio_args(link["a"], item.get("transcode"))}
                 prep = {"mode": "stream", "stream": stream, "duration": link["duration"], "title": link["title"],
                         "subs": None, "resume": 0 if link["live"] else resume}
             else:
@@ -658,8 +690,9 @@ class Player:
                 if ok and not item.get("transcode"):
                     prep = {"mode": "direct", "duration": dur, "subs": subs, "resume": resume}
                 else:
+                    vp = video_plan(v, item.get("transcode"))
                     stream = {"inputs": [(item["src"], {})], "live": False,
-                              "vargs": video_args(v, item.get("transcode")), "aargs": audio_args(a, item.get("transcode"))}
+                              **vp, "aargs": audio_args(a, item.get("transcode"))}
                     prep = {"mode": "stream", "stream": stream, "duration": dur, "subs": subs, "resume": resume}
             self.actions.put(("_prepared", gen, prep))
         except Exception as e:  # noqa: BLE001 - reported to the user
@@ -684,10 +717,7 @@ class Player:
             run(["media", "wait-tv", "45"], timeout=60)
             time.sleep(3)
             self.ctrl = dlna.find_service(self.host, AVT)
-        probe_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        probe_sock.connect((self.host, 9))
-        self.my_ip = probe_sock.getsockname()[0]
-        probe_sock.close()
+        self.my_ip = tvcommon.local_ip_for(self.host)
 
     def prepared(self, gen, prep):
         if gen != self.gen:
@@ -723,22 +753,10 @@ class Player:
 
     def set_uri(self, item):
         url, mime = self.media_url(item)
-        # LG's player silently never starts a video whose title is over ~128 bytes of
-        # UTF-8; an 83-letter Arabic name is 144. Cut it short, on a character boundary.
-        title = item["title"]
-        if len(title.encode()) > 110:
-            title = title.encode()[:107].decode(errors="ignore").rstrip() + "…"
         subs_url = f"http://{self.my_ip}:{PORT}/subs/{MEDIA.token}/subtitles.srt" if MEDIA.subs else None
-        sub_res = (f'<res protocolInfo="http-get:*:text/srt:*">{escape(subs_url)}</res>'
-                   f'<sec:CaptionInfoEx sec:type="srt">{escape(subs_url)}</sec:CaptionInfoEx>') if subs_url else ""
-        pinfo = f"http-get:*:{mime}:DLNA.ORG_OP={'01' if self.mode == 'direct' else '00'};DLNA.ORG_CI=" + \
-                ("0" if self.mode == "direct" else "1") + ";DLNA.ORG_FLAGS=01700000000000000000000000000000"
-        didl = ('<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" '
-                'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" '
-                'xmlns:sec="http://www.sec.co.kr/">'
-                f'<item id="0" parentID="-1" restricted="1"><dc:title>{escape(title)}</dc:title>'
-                '<upnp:class>object.item.videoItem</upnp:class>'
-                f'<res protocolInfo="{pinfo}">{escape(url)}</res>{sub_res}</item></DIDL-Lite>')
+        pinfo = (f"http-get:*:{mime}:DLNA.ORG_OP={'01' if self.mode == 'direct' else '00'};"
+                 f"DLNA.ORG_CI={'0' if self.mode == 'direct' else '1'};DLNA.ORG_FLAGS={tvcommon.DLNA_FLAGS}")
+        didl = tvcommon.didl_video_metadata(item["title"], url, mime, subs_url=subs_url, pinfo=pinfo)
         dlna.soap(self.ctrl, AVT, "Stop", {"InstanceID": 0}, timeout=5, soft=True)
         if dlna.soap(self.ctrl, AVT, "SetAVTransportURI",
                      {"InstanceID": 0, "CurrentURI": escape(url), "CurrentURIMetaData": escape(didl)},

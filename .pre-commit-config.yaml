@@ -38,3 +38,9 @@ repos:
         language: system
         files: ^files/omarchy/\.config/omarchy/plugins/eyad\.meetplanner/
         pass_filenames: false
+      - id: media
+        name: media unit tests
+        entry: python3 -B -m unittest discover -s files/media/tests -v
+        language: system
+        files: ^files/media/
+        pass_filenames: false

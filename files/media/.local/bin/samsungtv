@@ -30,12 +30,14 @@ import json
 import logging
 import os
 import pathlib
-import re
-import socket
 import subprocess
 import sys
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "share" / "media"))
+import tvcommon  # noqa: E402
 
 CONF_DIR = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", pathlib.Path.home() / ".config")) / "samsungtv"
 CONFFILE = CONF_DIR / "config.json"
@@ -61,16 +63,12 @@ def die(msg):
 
 
 def load_conf():
-    try:
-        return json.loads(CONFFILE.read_text())
-    except Exception:
-        return {}
+    return tvcommon.read_json(CONFFILE)
 
 
 def save_conf(**kw):
     conf = load_conf() | {k: v for k, v in kw.items() if v}
-    CONF_DIR.mkdir(parents=True, exist_ok=True)
-    CONFFILE.write_text(json.dumps(conf, indent=2) + "\n")
+    tvcommon.write_json(CONFFILE, conf, indent=2)
 
 
 def host():
@@ -119,9 +117,7 @@ def dlna(*args):
 
 def cmd_find(args):
     """Ask every address on our /24 for the Samsung REST info (outbound only, so no firewall changes)."""
-    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    probe.connect(("192.0.2.1", 9))
-    net = ipaddress.ip_network(probe.getsockname()[0] + "/24", strict=False)
+    net = ipaddress.ip_network(tvcommon.local_ip_for("192.0.2.1") + "/24", strict=False)
     with ThreadPoolExecutor(64) as pool:
         found = [(str(ip), i) for ip, i in zip(net.hosts(), pool.map(lambda ip: device_info(str(ip), 1.5), net.hosts()), strict=True)
                  if i and "Samsung" in json.dumps(i)]
@@ -172,17 +168,13 @@ def cmd_status(args):
 
 
 def cmd_on(args):
-    if (device_info(host(), 2) or {}).get("device", {}).get("PowerState") == "on":
+    h = host()
+    if (device_info(h, 2) or {}).get("device", {}).get("PowerState") == "on":
         return print("already on")
     mac = load_conf().get("mac")
     if not mac:
         die("no MAC address saved yet; run samsungtv status once while the TV is on")
-    packet = b"\xff" * 6 + bytes.fromhex(mac.replace(":", "")) * 16
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-    for t in {"255.255.255.255", host().rsplit(".", 1)[0] + ".255"}:
-        for port in (9, 7):
-            s.sendto(packet, (t, port))
+    tvcommon.send_wol(mac, h)
     print("wake packet sent (needs TV setting: General > Network > Expert Settings > Power On with Mobile)")
 
 
@@ -250,12 +242,10 @@ def cmd_app(args):
 
 
 def youtube_id(s):
-    m = re.search(r"(?:v=|youtu\.be/|/shorts/|/embed/|/live/)([\w-]{11})", s)
-    if m:
-        return m.group(1)
-    if re.fullmatch(r"[\w-]{11}", s):
-        return s
-    die(f"can't find a YouTube video id in {s!r}")
+    try:
+        return tvcommon.parse_youtube_id(s)
+    except ValueError as e:
+        die(str(e))
 
 
 def run_app(app_id, kind, meta=""):
@@ -289,26 +279,20 @@ REMOTE_KEYS = {"\x1b[A": "KEY_UP", "\x1b[B": "KEY_DOWN", "\x1b[C": "KEY_RIGHT", 
 
 
 def cmd_remote(args):
-    import termios
-    import tty
     if not sys.stdin.isatty():
         die("remote needs a terminal")
     print(REMOTE_HELP)
     tv = connect()
-    fd = sys.stdin.fileno()
-    old = termios.tcgetattr(fd)
     try:
-        tty.setraw(fd)
-        while True:
-            s = os.read(fd, 8).decode(errors="ignore")
-            if s in ("q", "\x03", "\x04"):
-                break
-            if s in REMOTE_KEYS:
-                tv.send_key(REMOTE_KEYS[s])
+        with tvcommon.raw_terminal() as fd:
+            while True:
+                s = os.read(fd, 8).decode(errors="ignore")
+                if s in ("q", "\x03", "\x04"):
+                    break
+                if s in REMOTE_KEYS:
+                    tv.send_key(REMOTE_KEYS[s])
     finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, old)
         tv.close()
-        print()
 
 
 def unsupported(name):
