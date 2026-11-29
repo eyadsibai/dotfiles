@@ -14,41 +14,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # What to evaluate is the flake's own list (evalTargets, which `just check` reads
-  # too), so a new host is checked without being added here
-  targets:
-    runs-on: ubuntu-latest
-    outputs:
-      attrs: ${{ steps.list.outputs.attrs }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: cachix/install-nix-action@v31
-      - id: list
-        run: |
-          attrs=$(nix eval --json .#evalTargets)
-          echo "attrs=$attrs" >> "$GITHUB_OUTPUT"
-
+  # Evaluates every configuration and synthetic check in flake.nix's evalTargets
+  # (the same list `just check` reads) in one runner so flake input tarballs are
+  # fetched once instead of across a dozen cold VMs; fails at the end so all broken
+  # targets are reported together.
   eval:
-    needs: targets
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        # Each attribute's derivation; evaluating it catches option/package breakage
-        # without building anything (CUDA-heavy derivations and macOS systems can't
-        # be built on this runner)
-        attr: ${{ fromJSON(needs.targets.outputs.attrs) }}
-    name: eval ${{ matrix.attr }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@v31
-      - run: nix eval --raw ".#$ATTR.drvPath"
-        env:
-          ATTR: ${{ matrix.attr }}
+        with:
+          extra_nix_config: access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
+      - name: Evaluate all targets
+        run: |
+          failed=0
+          for attr in $(nix eval --json .#evalTargets | jq -r '.[]'); do
+            echo "::group::eval $attr"
+            if ! nix eval --raw ".#$attr.drvPath"; then
+              echo "::error::Evaluation failed for $attr"
+              failed=1
+            fi
+            echo
+            echo "::endgroup::"
+          done
+          exit "$failed"
 
   # The packages in pkgs/ (download hashes go stale when upstream re-releases)
   packages:
@@ -58,6 +49,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
       - name: Build pkgs/
         run: |
           for p in $(nix eval --json .#packages.x86_64-linux --apply builtins.attrNames | jq -r '.[]'); do
@@ -73,6 +66,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
       - name: Check formatting
         run: nix fmt -- --ci
 
@@ -83,6 +78,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
       - name: Lint Nix, shell, and Python files
         run: nix develop -c scripts/lint
 
@@ -92,5 +89,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Run meetplanner unit tests
-        run: python3 -m unittest discover -s files/omarchy/.config/omarchy/plugins/eyad.meetplanner/tests -v
+      - name: Run meetplanner Python and JS unit tests
+        run: |
+          python3 -B -m unittest discover -s files/omarchy/.config/omarchy/plugins/eyad.meetplanner/tests -v
+          node --test files/omarchy/.config/omarchy/plugins/eyad.meetplanner/tests/model.test.js

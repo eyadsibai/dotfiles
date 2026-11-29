@@ -34,7 +34,7 @@ repos:
         pass_filenames: false
       - id: meetplanner
         name: meetplanner unit tests
-        entry: python3 -B -m unittest discover -s files/omarchy/.config/omarchy/plugins/eyad.meetplanner/tests -v
+        entry: bash -c 'python3 -B -m unittest discover -s files/omarchy/.config/omarchy/plugins/eyad.meetplanner/tests -v && node --test files/omarchy/.config/omarchy/plugins/eyad.meetplanner/tests/model.test.js'
         language: system
         files: ^files/omarchy/\.config/omarchy/plugins/eyad\.meetplanner/
         pass_filenames: false

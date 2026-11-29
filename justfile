@@ -18,7 +18,7 @@ default:
 # Make this machine match the repo: build, show the diff, activate (Arch/spark: also syncs listed packages, asking about removed, replaced, and unlisted ones)
 switch name=host:
     {{ if arch == "true" { "scripts/omarchy-links guard" } else { "true" } }}
-    {{ if home == "true" { "scripts/host-system" } else { "true" } }}
+    {{ if home == "true" { "scripts/host-system " + name } else { "true" } }}
     {{nh}} switch . {{target}}{{name}}{{ if home == "true" { " -b hm-backup" } else { "" } }}
     {{ if arch == "true" { "scripts/arch-packages install " + name } else if apt == "true" { "scripts/apt-packages install " + name } else { "true" } }}
 
@@ -76,6 +76,10 @@ check:
     done <<<"$targets"
     nix fmt -- --ci || failed=1
     scripts/lint || failed=1
+    python3 -B -m unittest discover -s files/omarchy/.config/omarchy/plugins/eyad.meetplanner/tests || failed=1
+    node --test files/omarchy/.config/omarchy/plugins/eyad.meetplanner/tests/model.test.js || failed=1
+    files/tv/tests/parsers.sh || failed=1
+    python3 -B -m unittest discover -s files/tv/tests || failed=1
     exit $failed
 
 # Run repo-wide Nix, shell, and Python linters (statix, deadnix, shellcheck, ruff)
