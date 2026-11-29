@@ -146,6 +146,9 @@ def make_handler(path, mime, subs=None, subs_url=None):
                 else:
                     start = max(0, size - int(m.group(2)))
                 end = min(end, size - 1)
+                if size == 0 or start >= size or start > end:
+                    self.send_error(416)
+                    return
                 self.send_response(206)
                 self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
             else:

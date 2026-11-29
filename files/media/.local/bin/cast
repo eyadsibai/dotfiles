@@ -33,6 +33,7 @@ import json
 import os
 import queue
 import re
+import secrets
 import shutil
 import signal
 import socket
@@ -311,6 +312,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.serve(body=True)
 
     def serve(self, body):
+        if PLAYER and PLAYER.host and self.client_address[0] not in (PLAYER.host, "127.0.0.1"):
+            self.send_error(403)
+            return
         token, file_path, stream_cfg, subs_path = MEDIA.snapshot()
         kind, q = self.route(token)
         if kind == "file" and file_path:
@@ -347,6 +351,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             else:
                 start = max(0, size - int(m.group(2)))
             end = min(end, size - 1)
+            if size == 0 or start >= size or start > end:
+                self.send_error(416)
+                return
             self.send_response(206)
             self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
         else:
@@ -692,7 +699,7 @@ class Player:
         self.duration = prep["duration"]
         self.mode = prep["mode"]
         self.has_subs = bool(prep["subs"])
-        token = f"{gen}x{int(time.time()) % 100000}"
+        token = secrets.token_urlsafe(12)
         MEDIA.set(token, file=item["src"] if self.mode == "direct" else None,
                   stream=prep.get("stream"), subs=prep["subs"])
         resume = prep["resume"]
