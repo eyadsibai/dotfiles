@@ -76,6 +76,7 @@ let
     {
       systemd.services.${unit} = {
         description = "Snapshots of the state subvolumes for the ${name} backup";
+        wants = lib.optional pg "postgresqlBackup.service";
         after = lib.optional pg "postgresqlBackup.service";
         path = [ pkgs.btrfs-progs ];
         unitConfig = {

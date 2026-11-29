@@ -370,9 +370,11 @@ in
             pkgs.curl
           ];
           serviceConfig.Type = "oneshot";
+          # Deduplicate by underlying block device so multiple btrfs subvolume mounts on
+          # /dev/mapper/crypted notify once rather than once per subvolume.
           script = ''
-            df --output=pcent,target -x tmpfs -x devtmpfs -x efivarfs -x vfat -x fuse.mergerfs |
-              awk 'NR > 1 && $1 + 0 >= 90 { print $2 " is " $1 " full" }' |
+            df --output=source,pcent,target -x tmpfs -x devtmpfs -x efivarfs -x vfat -x fuse.mergerfs |
+              awk 'NR > 1 && !seen[$1]++ && $2 + 0 >= 90 { print $3 " is " $2 " full" }' |
               while read -r line; do
                 curl -fsS -H "Title: Disk nearly full on ${hostName}" -H "Tags: warning" \
                   --data-binary "$line" ${ntfyLocal}/homelab
