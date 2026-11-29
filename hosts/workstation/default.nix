@@ -80,7 +80,7 @@
   # Act as Tailscale subnet router and exit node for the home LAN
   services.tailscale.useRoutingFeatures = "both";
   services.tailscale.extraSetFlags = [
-    "--advertise-routes=192.168.50.0/24"
+    "--advertise-routes=192.168.8.0/24"
     "--accept-routes"
     "--advertise-exit-node"
   ];
