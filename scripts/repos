@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# The standalone repos that modules/home/files.nix links into ~ (my.repoFiles: the TV,
+# its remote, the bar plugins, the Claude backup). Which of a repo's files get a link is
+# read from the revision flake.lock pins, but each link points into the live checkout
+# beside this one (~/dev/<name>) wherever the repo is cloned. The two only agree while
+# the checkout sits at the pinned revision: behind it, the lock lists files the checkout
+# doesn't have yet, and their links dangle; ahead of it, the checkout has files nothing
+# links, and links to files it has since removed.
+#
+#   check   say which checkouts aren't at the pinned revision, and exit 1 if any
+#           (default; reads only what's on disk, so `just switch` and `just doctor` run it)
+#   list    each repo cloned here, as name <TAB> checkout <TAB> pinned revision
+#           (`just upgrade` pulls and pushes these before it moves the lock)
+#
+# A repo that isn't cloned here is linked from the Nix store at the pinned revision,
+# which can't disagree with itself, so it is left out of both.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+mode=${1:-check}
+dev_dir=$(dirname "$PWD")
+# One entry per my.repoFiles repo, left by the last switch (reposStateDir in files.nix)
+state=${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/repos
+
+list() {
+  local entry name dir rev
+  for entry in "$state"/*; do
+    name=${entry##*/}
+    dir=$dev_dir/$name
+    [[ -e $dir/.git ]] || continue
+    rev=$(jq -r --arg name "$name" '.nodes[.nodes[.root].inputs[$name] | strings].locked.rev // empty' flake.lock)
+    [[ -n $rev ]] || continue
+    printf '%s\t%s\t%s\n' "$name" "$dir" "$rev"
+  done
+}
+
+check() {
+  local name dir rev head drift=0
+  while IFS=$'\t' read -r name dir rev; do
+    head=$(git -C "$dir" rev-parse --quiet --verify HEAD) || continue
+    [[ $head == "$rev" ]] && continue
+    drift=1
+    if ! git -C "$dir" cat-file -e "$rev^{commit}" 2>/dev/null; then
+      echo "$name: flake.lock pins ${rev:0:7}, which the checkout hasn't fetched: links to files added since dangle until it's pulled (just upgrade offers to)"
+    elif git -C "$dir" merge-base --is-ancestor HEAD "$rev"; then
+      echo "$name: checkout is $(git -C "$dir" rev-list --count "HEAD..$rev") commit(s) behind flake.lock (${rev:0:7}): links to files added since dangle until it's pulled (just upgrade offers to)"
+    elif git -C "$dir" merge-base --is-ancestor "$rev" HEAD; then
+      echo "$name: checkout is $(git -C "$dir" rev-list --count "$rev..HEAD") commit(s) ahead of flake.lock (${rev:0:7}): what they add or remove isn't linked right until they're pushed and pinned (just upgrade offers to)"
+    else
+      echo "$name: checkout (${head:0:7}) and flake.lock (${rev:0:7}) have diverged: links follow the lock's list of files, not the checkout's"
+    fi
+  done < <(list)
+  return $drift
+}
+
+case $mode in
+  check) check ;;
+  list) list ;;
+  *) echo "usage: repos [check|list]" >&2; exit 2 ;;
+esac

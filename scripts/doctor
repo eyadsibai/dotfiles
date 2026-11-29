@@ -3,6 +3,8 @@
 # Surfaces drift and sharp edges without changing anything or asking for sudo:
 #   - git checkout: uncommitted changes, untracked files invisible to Nix, ahead/behind
 #   - ~/.hm-backup files moved aside by earlier switches (listed, never deleted)
+#   - links in ~ whose file is gone, and standalone repos (scripts/repos) whose checkout
+#     isn't at the revision flake.lock pins
 #   - root-owned config & firewall drift on Home Manager hosts (host-system --check)
 #   - Omarchy mirror, detached symlinks, unreviewed migrations and upstream default diffs
 #   - pacman / apt package list drift
@@ -92,9 +94,21 @@ fi
 lock_age=$(git log -1 --format='%cr (%h)' -- flake.lock 2>/dev/null || echo "unknown")
 ok "flake.lock updated $lock_age"
 
-# 2. Home Manager backup files in ~ (never deleted automatically)
+# 2. Home Manager backup files in ~ (never deleted automatically). A file is only moved
+# aside where Home Manager puts a link, so the folders it links into are searched to
+# any depth; the rest of ~ is too big for that and gets the first four levels.
 section "Home directory"
-mapfile -t backups < <(find "$HOME" -maxdepth 4 -name '*.hm-backup' 2>/dev/null | LC_ALL=C sort)
+gen=$(readlink -f "${XDG_STATE_HOME:-$HOME/.local/state}/home-manager/gcroots/current-home" 2>/dev/null || true)
+linked_dirs=()
+if [[ -d $gen/home-files ]]; then
+  for top in "$gen"/home-files/.[!.]* "$gen"/home-files/*; do
+    [[ -d $HOME/${top##*/} ]] && linked_dirs+=("$HOME/${top##*/}")
+  done
+fi
+mapfile -t backups < <({
+  find "$HOME" -maxdepth 4 -name '*.hm-backup'
+  ((${#linked_dirs[@]})) && find "${linked_dirs[@]}" -name '*.hm-backup'
+} 2>/dev/null | LC_ALL=C sort -u)
 if ((${#backups[@]})); then
   warn "${#backups[@]} *.hm-backup file(s) moved aside by Home Manager:"
   for b in "${backups[@]}"; do
@@ -104,7 +118,35 @@ else
   ok "no *.hm-backup files under ~"
 fi
 
-# 3. Host system files & firewall on standalone Home Manager machines
+# Links whose file is gone: moved or deleted in the repo since the last switch, or in
+# a standalone repo whose checkout is behind flake.lock (the next section).
+if [[ -d $gen/home-files ]]; then
+  dangling=()
+  while IFS= read -r -d '' link; do
+    [[ -e $link ]] || dangling+=("${link#"$gen"/home-files/}")
+  done < <(find "$gen/home-files/" -type l -print0 | LC_ALL=C sort -z)
+  if ((${#dangling[@]})); then
+    bad "${#dangling[@]} link(s) in ~ point at a file that isn't there:"
+    printf '      ~/%s\n' "${dangling[@]}"
+  else
+    ok "every linked file is there"
+  fi
+fi
+
+# 3. Standalone repos linked live into ~: each checkout against the revision flake.lock pins
+mapfile -t repos < <(scripts/repos list 2>/dev/null)
+if ((${#repos[@]})); then
+  section "Standalone repos"
+  if out=$(scripts/repos check 2>&1); then
+    ok "${#repos[@]} checkout(s) at the revisions flake.lock pins"
+  else
+    while IFS= read -r line; do
+      [[ -n $line ]] && warn "$line"
+    done <<<"$out"
+  fi
+fi
+
+# 4. Host system files & firewall on standalone Home Manager machines
 if $home_only; then
   section "Host system & firewall"
   if out=$(scripts/host-system --check "$host" 2>&1); then
@@ -116,7 +158,7 @@ if $home_only; then
   fi
 fi
 
-# 4. Omarchy (Arch)
+# 5. Omarchy (Arch)
 if $arch; then
   section "Omarchy"
   if grep -q '^Server *= *https://stable-mirror\.omarchy\.org/' /etc/pacman.d/mirrorlist 2>/dev/null; then
@@ -153,7 +195,7 @@ if $arch; then
   fi
 fi
 
-# 5. Package lists (Arch / Ubuntu)
+# 6. Package lists (Arch / Ubuntu)
 if $arch; then
   section "Packages (arch/$host.packages)"
   pkg_diff=$(scripts/arch-packages diff "$host" 2>/dev/null || true)
@@ -176,7 +218,7 @@ elif $apt; then
   fi
 fi
 
-# 6. Services & kernel (Linux)
+# 7. Services & kernel (Linux)
 if [[ $os == Linux ]]; then
   section "Runtime"
   if command -v systemctl >/dev/null 2>&1; then

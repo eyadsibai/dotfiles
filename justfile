@@ -21,6 +21,7 @@ switch name=host:
     {{ if home == "true" { "scripts/host-system " + name } else { "true" } }}
     {{nh}} switch . {{target}}{{name}}{{ if home == "true" { " -b hm-backup" } else { "" } }}
     {{ if arch == "true" { "scripts/arch-packages install " + name } else if apt == "true" { "scripts/apt-packages install " + name } else { "true" } }}
+    @{{ if home == "true" { "scripts/repos check || true" } else { "true" } }}
 
 # Pull, get the newest of everything, then switch; the same on every machine, asking at each step (Arch: `omarchy update` too)
 upgrade:
@@ -81,7 +82,7 @@ check:
     fi
     exit $failed
 
-# Read-only health check across repo state, ~/.hm-backup files, links, firewall, packages, systemd, and reboot status
+# Read-only health check across repo state, ~/.hm-backup files, links, standalone repos, firewall, packages, systemd, and reboot status
 doctor name=host:
     @scripts/doctor {{name}}
 

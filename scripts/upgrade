@@ -5,6 +5,8 @@
 # switch, commit, push.
 #
 #   pull      git pull, when the remote has commits this checkout doesn't
+#   repos     the standalone repos linked into ~ (scripts/repos), where cloned: pull the
+#             ones behind their upstream, push the ones ahead so the lock can pin them
 #   mirrors   Arch: put Omarchy's mirror back first if it's gone (else packages run ahead)
 #   system    Arch: omarchy update (pacman, the AUR, Omarchy itself and its migrations)
 #             Ubuntu: apt-get update && upgrade
@@ -150,6 +152,49 @@ if [[ -z ${UPGRADE_PULLED:-} ]] && upstream=$(git rev-parse --abbrev-ref '@{upst
   fi
 fi
 
+# 2. The standalone repos linked into ~, whose checkouts have to keep step with
+# flake.lock (scripts/repos says why). A checkout behind its upstream lacks files the
+# lock may already list, so it's pulled before the switch; one that's ahead has commits
+# no lock can pin until they're pushed, so that's offered before the flake update.
+mapfile -t repos < <(scripts/repos list)
+if ((${#repos[@]})); then
+  step "Standalone repos"
+  repos_current=0
+  for row in "${repos[@]}"; do
+    IFS=$'\t' read -r name dir _ <<<"$row"
+    if ! repo_upstream=$(git -C "$dir" rev-parse --abbrev-ref '@{upstream}' 2>/dev/null); then
+      echo "$name: not on a branch with an upstream; left as it is."
+    elif ! git -C "$dir" fetch --quiet; then
+      echo "$name: couldn't fetch from ${repo_upstream%%/*}; left as it is."
+    else
+      repo_behind=$(git -C "$dir" rev-list --count "HEAD..$repo_upstream")
+      repo_ahead=$(git -C "$dir" rev-list --count "$repo_upstream..HEAD")
+      if ((repo_behind && repo_ahead)); then
+        echo "$name: $repo_ahead commit(s) of its own and $repo_behind behind $repo_upstream; left for you to merge."
+      elif ((repo_behind)); then
+        echo "$name: $repo_upstream has $repo_behind commit(s) this checkout doesn't:"
+        git -C "$dir" log --oneline "HEAD..$repo_upstream"
+        # Fast-forward only, as above: uncommitted work stays where it is, and git
+        # refuses rather than merge into a file that's linked live into ~.
+        if ask "Pull them into ../$name?"; then
+          git -C "$dir" merge --ff-only "$repo_upstream" || echo "$name: the pull failed; see above."
+        fi
+      elif ((repo_ahead)); then
+        echo "$name: ahead of $repo_upstream by $repo_ahead commit(s):"
+        git -C "$dir" log --oneline "$repo_upstream..HEAD"
+        if ask "Push them, so the flake update can pin them?"; then
+          git -C "$dir" push || echo "$name: git push failed; see above."
+        fi
+      else
+        repos_current=$((repos_current + 1))
+      fi
+    fi
+  done
+  if ((repos_current == ${#repos[@]})); then
+    ok "Nothing to pull or push in ${#repos[@]} checkout(s)."
+  fi
+fi
+
 start_head=$(git rev-parse HEAD)
 mapfile -d '' -t before < <(dirty)
 declare -A held=()
@@ -270,13 +315,13 @@ if ((${#before[@]})); then
 fi
 
 if $arch; then
-  # 2. Mirrors: a reflector-rewritten mirrorlist lets Arch run ahead of what Omarchy built against
+  # 3. Mirrors: a reflector-rewritten mirrorlist lets Arch run ahead of what Omarchy built against
   if ! grep -q '^Server *= *https://stable-mirror\.omarchy\.org/' /etc/pacman.d/mirrorlist 2>/dev/null; then
     step "/etc/pacman.d/mirrorlist doesn't point at Omarchy's mirror"
     ask "Run omarchy-refresh-pacman first?" && omarchy-refresh-pacman
   fi
 
-  # 3. The system: Omarchy and every pacman and AUR package
+  # 4. The system: Omarchy and every pacman and AUR package
   step "omarchy update"
   if ask "Run omarchy update now?"; then
     # Wherever no default is on record yet, the one from before the update is taken
@@ -288,7 +333,7 @@ if $arch; then
     [[ $(omarchy-version 2>/dev/null || true) != "$pre_omarchy" ]] && omarchy_updated=true
   fi
 
-  # 4. Detached links and migrations that touched linked files
+  # 5. Detached links and migrations that touched linked files
   step "Linked files and migrations"
   links=$(scripts/omarchy-links check)
   echo "$links"
@@ -296,7 +341,7 @@ if $arch; then
     ask "Adopt them (copy into the repo, relink, mark migrations reviewed)?" && scripts/omarchy-links adopt
   fi
 
-  # 5. Every default the update changed, overridden here or not: its diff, then the
+  # 6. Every default the update changed, overridden here or not: its diff, then the
   # choice to merge it into mine, keep mine, or leave it for the next run. Conflicts
   # are opened and reported there.
   step "Omarchy's defaults"
@@ -312,7 +357,7 @@ if $apt; then
   fi
 fi
 
-# 6. Flake inputs. The lock is shared, so another machine may have moved it already:
+# 7. Flake inputs. The lock is shared, so another machine may have moved it already:
 # the question says how old it is, and after a pull there is often nothing to gain.
 step "Flake inputs"
 if [[ -n ${held[flake.lock]+was} ]]; then
@@ -324,7 +369,7 @@ if ask "Update flake.lock? ($age)"; then
   just update || echo "nix flake update failed; see above."
 fi
 
-# 7. Review what landed in the repo. flake.lock is left out of the diff: it's all
+# 8. Review what landed in the repo. flake.lock is left out of the diff: it's all
 # hashes, and nix flake update has just said which inputs moved.
 sort_changes
 readable=()
@@ -339,14 +384,14 @@ if ((${#ours[@]} + ${#again[@]})); then
   fi
 fi
 
-# 8. Switch (`just switch` runs omarchy-links guard first on Arch)
+# 9. Switch (`just switch` runs omarchy-links guard first on Arch)
 step "just switch"
 switched=false
 if ask "Build and activate this machine's configuration now?"; then
   if just switch; then switched=true; else echo "The switch failed; see above."; fi
 fi
 
-# 9. Prune unused mise tool versions and stale tracked-config links (after switch so
+# 10. Prune unused mise tool versions and stale tracked-config links (after switch so
 # tools removed from ~/.config/mise/config.toml are cleaned up alongside older versions
 # left behind by `omarchy update`).
 if command -v mise >/dev/null; then
@@ -354,7 +399,7 @@ if command -v mise >/dev/null; then
   mise prune --yes || echo "mise prune failed; see above."
 fi
 
-# 10. The package list. Only after a switch, which is what offers to install anything
+# 11. The package list. Only after a switch, which is what offers to install anything
 # the list has and the machine lacks; without one, rewriting would drop those.
 if $arch && $switched; then
   drift=$(scripts/arch-packages diff)
@@ -374,7 +419,7 @@ elif $apt && $switched; then
   fi
 fi
 
-# 11. Commit what this run changed, and nothing that was already waiting. flake.lock
+# 12. Commit what this run changed, and nothing that was already waiting. flake.lock
 # goes first and alone, named after the inputs that moved, with each one's old and
 # new revision in the body: what a summary of the upstream changes is written from.
 sort_changes
@@ -424,7 +469,7 @@ if ((${#untouched[@]})); then
   echo "Still uncommitted from before the upgrade: ${#untouched[@]} file(s), as they were."
 fi
 
-# 12. Push any commits ahead of upstream (from this run or committed earlier)
+# 13. Push any commits ahead of upstream (from this run or committed earlier)
 if upstream=$(git rev-parse --abbrev-ref '@{upstream}' 2>/dev/null) &&
   ahead=$(git log --oneline "$upstream..HEAD") && [[ -n $ahead ]]; then
   step "git push"
@@ -435,7 +480,7 @@ if upstream=$(git rev-parse --abbrev-ref '@{upstream}' 2>/dev/null) &&
   fi
 fi
 
-# 13. Reboot when the running kernel is no longer the installed one
+# 14. Reboot when the running kernel is no longer the installed one
 if reboot_due; then
   step "The running kernel was replaced"
   ask "Reboot now?" false && systemctl reboot

@@ -191,6 +191,14 @@ otherwise via `modules/home/files.nix`):
 - **[claude-config-backup](https://github.com/eyadsibai/claude-config-backup)**: `backup-claude-config`
   CLI archiving `~/.claude`, filtered `~/.claude.json`, and `~/.agents` without caches or transcripts.
 
+Editing a file in a cloned one is live at once, like anything under `files/`. Adding,
+moving or removing a file is not: which files get a link is read from the revision
+`flake.lock` pins, so the change has to be pushed and the lock moved (`just upgrade` offers
+both, or `git push` there and `just update <repo>` here) before a switch links it. For the
+same reason a checkout that's behind the lock leaves links dangling until it's pulled, which
+`just upgrade` also offers. `just switch` and `just doctor` say when a checkout and the lock
+disagree (`scripts/repos`).
+
 ## Decisions worth knowing
 
 - **nixarchy follows main.** Main runs ahead of the release tags and carries fixes they
@@ -353,7 +361,9 @@ day needs:
   package list is checked at the end. `flake.lock` is shared, so after upgrading one
   machine and pushing, the others need only `git pull` and `just switch`; on an Arch
   machine run `just upgrade` there too, which pulls the new lock itself, and say no to
-  the flake update, since its pacman packages are its own.
+  the flake update, since its pacman packages are its own. It also pulls the standalone
+  repos cloned beside this one (below), which a new lock expects to be at the revisions
+  it pins.
 
 | Command | Does |
 |---|---|

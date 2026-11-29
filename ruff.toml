@@ -1,5 +1,5 @@
-# Repo-wide Ruff settings; several scripts (tv-check, cast, dlna, lgtv, samsungtv)
-# are extensionless Python/uv executables checked explicitly by pre-commit, just check, and CI.
+# Repo-wide Ruff settings, for pre-commit and scripts/lint (just lint, just check, CI).
+# scripts/lint also finds the Python scripts that have no .py extension, by their shebang.
 line-length = 140
 target-version = "py312"
 
