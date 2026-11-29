@@ -1,6 +1,11 @@
 # Desktop running Omarchy on Arch, used remotely for development. Home Manager only.
 # Interactive shells here are fish; bash stays the login shell and hands over to it.
-{ lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 {
   my.files = [ "host-cachy" ];
 
@@ -51,13 +56,13 @@
         IdentitiesOnly = "yes";
       };
       "Host workstation-ts" = {
-        HostName = "100.115.116.117";
-        HostKeyAlias = "workstation.local";
+        HostName = config.my.machines.workstation.tailnet;
+        HostKeyAlias = "workstation";
       };
       # drover's own key, so unattended jobs never wait on a 1Password prompt
       "Host workstation-drover" = {
-        HostName = "100.115.116.117";
-        HostKeyAlias = "workstation.local";
+        HostName = config.my.machines.workstation.tailnet;
+        HostKeyAlias = "workstation";
         User = "eyad";
         IdentityFile = "~/.ssh/drover_workstation";
         IdentitiesOnly = "yes";
@@ -78,16 +83,5 @@
 
       test -r ~/.config/secrets/env; and source ~/.config/secrets/env
     '';
-    functions = {
-      pip = ''
-        if set -q VIRTUAL_ENV
-          command pip $argv
-        else
-          echo 'pip is blocked outside a virtualenv. Use: uv venv .venv && source .venv/bin/activate && uv sync' >&2
-          return 1
-        end
-      '';
-      pip3 = "pip $argv";
-    };
   };
 }

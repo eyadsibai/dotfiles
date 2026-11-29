@@ -37,9 +37,47 @@ in
         esac
       '';
     })
-    (pkgs.writeShellScriptBin "wh" ''readlink -f "$(command -v "$1")"'') # where a command really lives
-    (pkgs.writeShellScriptBin "gitignore" ''${pkgs.curl}/bin/curl -sL "https://www.toptal.com/developers/gitignore/api/$1"'')
-    (pkgs.writeShellScriptBin "getip" "${pkgs.curl}/bin/curl -s https://ifconfig.me; echo")
+    (pkgs.writeShellApplication {
+      name = "wh"; # where a command really lives
+      runtimeInputs = [ pkgs.coreutils ];
+      text = ''
+        (($# >= 1)) || { echo "usage: wh <command>" >&2; exit 2; }
+        target=$(command -v -- "$1") || { echo "wh: $1: not found" >&2; exit 1; }
+        if [[ $target == /* ]]; then
+          readlink -f -- "$target"
+        else
+          printf '%s\n' "$target"
+        fi
+      '';
+    })
+    (pkgs.writeShellScriptBin "gitignore" ''
+      set -euo pipefail
+      (($# >= 1)) || { echo "usage: gitignore <lang>" >&2; exit 2; }
+      ${pkgs.curl}/bin/curl -fsSL "https://www.toptal.com/developers/gitignore/api/$1"
+    '')
+    (pkgs.writeShellScriptBin "getip" "${pkgs.curl}/bin/curl -fsS https://ifconfig.me; echo")
+    # Block global pip/pip3 across every shell (bash, zsh, fish, nushell, scripts) from one
+    # place; inside an activated venv/conda env, delegate to that environment's own pip.
+    (pkgs.runCommandLocal "pip-guard" { } ''
+      mkdir -p $out/bin
+      cat > $out/bin/pip <<'EOF'
+      #!/usr/bin/env bash
+      set -euo pipefail
+      cmd=''${0##*/}
+      for env_dir in "''${VIRTUAL_ENV:-}" "''${CONDA_PREFIX:-}"; do
+        [[ -n $env_dir ]] || continue
+        if [[ -x $env_dir/bin/$cmd ]]; then
+          exec "$env_dir/bin/$cmd" "$@"
+        fi
+        echo "$cmd is not installed in $env_dir. Use: uv pip $*" >&2
+        exit 1
+      done
+      echo 'pip is blocked outside a virtualenv. Use: uv venv .venv && source .venv/bin/activate && uv sync' >&2
+      exit 1
+      EOF
+      chmod +x $out/bin/pip
+      ln -s pip $out/bin/pip3
+    '')
   ];
 
   home.shellAliases = {
@@ -48,7 +86,7 @@ in
     cp = "cp -i";
   };
 
-  # pip only inside a virtualenv (the guard below says what to run instead), and
+  # pip only inside a virtualenv (the guard above says what to run instead), and
   # bytecode in one cache folder rather than __pycache__ beside the code
   home.sessionVariables = {
     PIP_REQUIRE_VIRTUALENV = "true";
@@ -67,16 +105,6 @@ in
     initExtra = lib.mkMerge [
       (lib.mkBefore (lib.optionalString isArch ''source "$OMARCHY_PATH/default/bash/rc"''))
       ''
-        pip() {
-          if [[ -n ''${VIRTUAL_ENV:-} ]]; then
-            command pip "$@"
-          else
-            echo 'pip is blocked outside a virtualenv. Use: uv venv .venv && source .venv/bin/activate && uv sync' >&2
-            return 1
-          fi
-        }
-        pip3() { pip "$@"; }
-
         # Tokens and keys stay out of the repo (mode 600, untracked)
         [[ -r ~/.config/secrets/env ]] && source ~/.config/secrets/env
       ''
@@ -88,16 +116,6 @@ in
     package = lib.mkIf isArch null;
     enableCompletion = true;
     initContent = ''
-      pip() {
-        if [[ -n ''${VIRTUAL_ENV:-} ]]; then
-          command pip "$@"
-        else
-          echo 'pip is blocked outside a virtualenv. Use: uv venv .venv && source .venv/bin/activate && uv sync' >&2
-          return 1
-        fi
-      }
-      pip3() { pip "$@"; }
-
       # Tokens and keys stay out of the repo (mode 600, untracked)
       [[ -r ~/.config/secrets/env ]] && source ~/.config/secrets/env
     '';

@@ -10,6 +10,7 @@
   pkgs,
   useremail,
   isArch,
+  hostname ? "",
   ...
 }:
 let
@@ -24,6 +25,19 @@ let
 
   # Kept at a fixed path: an option name (the Match line) can't refer to the store
   useLocalAgent = ".ssh/use-local-1password-agent";
+
+  # Own machines that receive a forwarded 1Password agent (spark has no key of its own;
+  # workstation, cachy and desktop use it for git/SSH). Unattended aliases like
+  # workstation-drover stay out so they never wait on a prompt.
+  forwardedHosts = lib.filter (h: h != hostname) [
+    "workstation"
+    "workstation-ts"
+    "cachy"
+    "spark"
+    "desktop"
+  ];
+  forwardedSpace = lib.concatStringsSep " " forwardedHosts;
+  forwardedComma = lib.concatStringsSep "," forwardedHosts;
 in
 {
   programs.ssh = {
@@ -31,14 +45,14 @@ in
     # `ssh -A` forwards $SSH_AUTH_SOCK, which is launchd's empty agent on a Mac and
     # gnome-keyring's on Omarchy, never 1Password's; name the socket when using the
     # local desktop app, and fall back to forwarding the incoming agent on headless
-    # hops (e.g. from spark). Its own key on cachy stays unforwarded for unattended jobs.
+    # hops (e.g. laptop -> spark -> workstation).
     # Match `originalhost`, not `host`: home-lan.nix rewrites HostName to an IP first.
-    settings."Match originalhost workstation,workstation-ts exec ~/${useLocalAgent}" =
-      lib.hm.dag.entryBefore [ "Host workstation workstation-ts" ]
+    settings."Match originalhost ${forwardedComma} exec ~/${useLocalAgent}" =
+      lib.hm.dag.entryBefore (map (h: "Host ${h}") forwardedHosts ++ [ "Host ${forwardedSpace}" ])
         {
           ForwardAgent = ''"${agentSocket}"'';
         };
-    settings."Host workstation workstation-ts" = {
+    settings."Host ${forwardedSpace}" = {
       ForwardAgent = "yes";
     };
   };

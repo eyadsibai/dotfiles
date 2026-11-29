@@ -9,13 +9,6 @@
   home.file.".config/hyprmoncfg/profiles".source =
     config.lib.file.mkOutOfStoreSymlink "${repoDir}/files/hyprmoncfg/.config/hyprmoncfg/profiles";
 
-  # My own machines get this laptop's 1Password agent, named because `ForwardAgent yes`
-  # would forward gnome-keyring's instead (where they're reached: modules/home/home-lan.nix)
-  programs.ssh.settings = {
-    "Host cachy".ForwardAgent = "~/.1password/agent.sock";
-    "Host desktop".ForwardAgent = "~/.1password/agent.sock";
-  };
-
   # Keep LG Developer Mode's 1000-hour timer reset so sideloaded moonlight-tv never
   # expires. Quiet no-op until a token is saved (`media devmode fetch` or `set`).
   systemd.user.services.lgtv-devmode-renew = {

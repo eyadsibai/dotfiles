@@ -44,26 +44,35 @@ let
   };
 in
 {
-  home.file.${lanProbe} = {
-    executable = true;
-    text = ''
-      #!/bin/sh
-      exec ${ncBin} -z -w1 "$1" 22 2>/dev/null
-    '';
+  options.my.machines = lib.mkOption {
+    type = lib.types.attrsOf (lib.types.attrsOf lib.types.str);
+    default = machines;
+    readOnly = true;
+    description = "Home machines' LAN and tailnet addresses, shared across SSH configs.";
   };
 
-  programs.ssh.settings = lib.concatMapAttrs (name: machine: {
-    # Asked first, and before `Host` because the first HostName wins. It answers at
-    # once on the LAN and gives up after a second anywhere else; an address rather
-    # than <name>.local, which takes 10 s to fail to resolve away from home.
-    "Match originalhost ${name} exec \"~/${lanProbe} ${machine.lan}\"" = lib.hm.dag.entryBefore [
-      "Host ${name}"
-    ] { HostName = machine.lan; };
-    "Host ${name}" = {
-      HostName = machine.tailnet;
-      # one known_hosts entry, whichever address it was reached at
-      HostKeyAlias = name;
-    }
-    // lib.optionalAttrs (machine ? user) { User = machine.user; };
-  }) (removeAttrs machines [ hostname ]);
+  config = {
+    home.file.${lanProbe} = {
+      executable = true;
+      text = ''
+        #!/bin/sh
+        exec ${ncBin} -z -w1 "$1" 22 2>/dev/null
+      '';
+    };
+
+    programs.ssh.settings = lib.concatMapAttrs (name: machine: {
+      # Asked first, and before `Host` because the first HostName wins. It answers at
+      # once on the LAN and gives up after a second anywhere else; an address rather
+      # than <name>.local, which takes 10 s to fail to resolve away from home.
+      "Match originalhost ${name} exec \"~/${lanProbe} ${machine.lan}\"" = lib.hm.dag.entryBefore [
+        "Host ${name}"
+      ] { HostName = machine.lan; };
+      "Host ${name}" = {
+        HostName = machine.tailnet;
+        # one known_hosts entry, whichever address it was reached at
+        HostKeyAlias = name;
+      }
+      // lib.optionalAttrs (machine ? user) { User = machine.user; };
+    }) (removeAttrs machines [ hostname ]);
+  };
 }
