@@ -1,0 +1,2 @@
+# Personal living-room overrides (kept in dotfiles; code lives in omarchy-tv-remote).
+MEDIA_SONOS=192.168.8.182

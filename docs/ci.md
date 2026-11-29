@@ -11,12 +11,13 @@
 - **packages**: builds everything in `pkgs/`, so a re-released download with a new
   hash fails here instead of at the next switch.
 - **format & lint**: `nix fmt -- --ci`, `statix`, `deadnix`, `shellcheck`, and `ruff`.
-- **plugin-tests**: runs the `eyad.meetplanner` unit tests.
 
 `homelab.yml` boots the homelab in a VM (`tests/homelab.nix`) when the homelab
 modules, the test, `flake.nix` or `flake.lock` change.
 
-`tv.yml` runs `files/tv`'s tests when they change.
+Standalone tools split into their own repositories (`omarchy-tv`, `omarchy-tv-remote`,
+`omarchy-meetplanner`, `omarchy-cava-bar`, `claude-config-backup`) run their unit and
+integration tests in each repo's own `.github/workflows/ci.yml`.
 
 Inputs are updated by hand (`just upgrade`), not by a scheduled PR: the lock moves
 most days anyway, and the weekly PRs were only ever closed.

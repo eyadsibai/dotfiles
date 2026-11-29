@@ -76,11 +76,9 @@ check:
     done <<<"$targets"
     nix fmt -- --ci || failed=1
     scripts/lint || failed=1
-    python3 -B -m unittest discover -s files/omarchy/.config/omarchy/plugins/eyad.meetplanner/tests || failed=1
-    node --test files/omarchy/.config/omarchy/plugins/eyad.meetplanner/tests/model.test.js || failed=1
-    files/tv/tests/parsers.sh || failed=1
-    python3 -B -m unittest discover -s files/tv/tests || failed=1
-    python3 -B -m unittest discover -s files/media/tests || failed=1
+    if [[ -x ../omarchy-tv/tests/parsers.sh ]]; then
+      ../omarchy-tv/tests/parsers.sh files/tv/.config/tv/tv.m3u || failed=1
+    fi
     exit $failed
 
 # Read-only health check across repo state, ~/.hm-backup files, links, firewall, packages, systemd, and reboot status

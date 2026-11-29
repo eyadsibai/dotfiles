@@ -58,6 +58,22 @@
         "type": "github"
       }
     },
+    "claude-config-backup": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795957725,
+        "narHash": "sha256-RbDKitMiJ5gxK4ccFXpjlUbkAx65+u1u84Qqcmid2eE=",
+        "owner": "eyadsibai",
+        "repo": "claude-config-backup",
+        "rev": "3c8969015e1f94871574d9f256ecdc48e8b76f32",
+        "type": "github"
+      },
+      "original": {
+        "owner": "eyadsibai",
+        "repo": "claude-config-backup",
+        "type": "github"
+      }
+    },
     "crane": {
       "locked": {
         "lastModified": 1793836618,
@@ -1408,6 +1424,70 @@
         "type": "github"
       }
     },
+    "omarchy-cava-bar": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795957716,
+        "narHash": "sha256-jzPRFDitzkUMon5eIsE+M5s3LHP3Q3a6sF6W/P4OOqQ=",
+        "owner": "eyadsibai",
+        "repo": "omarchy-cava-bar",
+        "rev": "dc9d1322d14f4d09d66c722d8af610f2e2b22283",
+        "type": "github"
+      },
+      "original": {
+        "owner": "eyadsibai",
+        "repo": "omarchy-cava-bar",
+        "type": "github"
+      }
+    },
+    "omarchy-meetplanner": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795957706,
+        "narHash": "sha256-odGR0O5UGhfPj8NPpVioR4B/I9LNhcL+T31f3Q0G+qg=",
+        "owner": "eyadsibai",
+        "repo": "omarchy-meetplanner",
+        "rev": "a93792af59b15b0c19df2ebcbbcf077990f9117a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "eyadsibai",
+        "repo": "omarchy-meetplanner",
+        "type": "github"
+      }
+    },
+    "omarchy-tv": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795957735,
+        "narHash": "sha256-XtSryeJlvfD4aGOtBCCkJRbp+BI/CjWxwN96kcTWZFs=",
+        "owner": "eyadsibai",
+        "repo": "omarchy-tv",
+        "rev": "f792c6d315a399d36a486e1215e94808a82a3dbc",
+        "type": "github"
+      },
+      "original": {
+        "owner": "eyadsibai",
+        "repo": "omarchy-tv",
+        "type": "github"
+      }
+    },
+    "omarchy-tv-remote": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795958825,
+        "narHash": "sha256-WdEkWldMm8BiHHv+X5IT9BVkcF/xqOSLnbLei1mccRw=",
+        "owner": "eyadsibai",
+        "repo": "omarchy-tv-remote",
+        "rev": "c83790e6460399e985530b9e468ef09da8695dfa",
+        "type": "github"
+      },
+      "original": {
+        "owner": "eyadsibai",
+        "repo": "omarchy-tv-remote",
+        "type": "github"
+      }
+    },
     "pre-commit": {
       "inputs": {
         "flake-compat": "flake-compat",
@@ -1455,6 +1535,7 @@
     },
     "root": {
       "inputs": {
+        "claude-config-backup": "claude-config-backup",
         "direnv-instant": "direnv-instant",
         "disko": "disko",
         "home-manager": "home-manager",
@@ -1465,6 +1546,10 @@
         "nixarchy": "nixarchy",
         "nixos-hardware": "nixos-hardware",
         "nixpkgs": "nixpkgs",
+        "omarchy-cava-bar": "omarchy-cava-bar",
+        "omarchy-meetplanner": "omarchy-meetplanner",
+        "omarchy-tv": "omarchy-tv",
+        "omarchy-tv-remote": "omarchy-tv-remote",
         "sops-nix": "sops-nix",
         "vpn-confinement": "vpn-confinement"
       }

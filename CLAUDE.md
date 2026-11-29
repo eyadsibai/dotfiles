@@ -31,7 +31,10 @@ Nothing here can be switched from a session; check what can be checked:
 - On an Arch machine, build its own configs for real:
   `nix build --no-link '.#homeConfigurations."eyad@<host>".activationPackage'`.
 - New files must be known to git (`git add -N`) or the flake can't see them.
-- `files/tv` has tests: `uvx pre-commit run --files <changed files>`.
+- Standalone apps/plugins (`omarchy-tv`, `omarchy-tv-remote`, `omarchy-meetplanner`,
+  `omarchy-cava-bar`, `claude-config-backup`) live in sibling `~/dev/<repo>` repos with
+  their own test suites and are pulled in via `my.repoFiles` (`modules/home/files.nix`);
+  only personal data (`tv.m3u`, `media/config` + `scenes/`) stays under `files/`.
 - Options that are off by default (`my.secureBoot`, `modules/nixos/ci/buildkite.nix`,
   `my.homelab.*`) are checked by evaluating with them on through `extendModules`.
 

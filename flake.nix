@@ -74,6 +74,30 @@
       inputs.nixarchy-voice.inputs.home-manager.follows = "home-manager";
       inputs.zen-browser.inputs.home-manager.follows = "home-manager";
     };
+
+    # Standalone tools and Omarchy bar plugins split out of files/. `flake = false`
+    # keeps flake.lock free of sub-flake input copies; modules/home/files.nix links
+    # ~/dev/<repo> live when cloned locally and falls back to these pinned trees.
+    omarchy-meetplanner = {
+      url = "github:eyadsibai/omarchy-meetplanner";
+      flake = false;
+    };
+    omarchy-cava-bar = {
+      url = "github:eyadsibai/omarchy-cava-bar";
+      flake = false;
+    };
+    claude-config-backup = {
+      url = "github:eyadsibai/claude-config-backup";
+      flake = false;
+    };
+    omarchy-tv = {
+      url = "github:eyadsibai/omarchy-tv";
+      flake = false;
+    };
+    omarchy-tv-remote = {
+      url = "github:eyadsibai/omarchy-tv-remote";
+      flake = false;
+    };
   };
 
   outputs =

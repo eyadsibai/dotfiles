@@ -1,12 +1,16 @@
 # On Arch these come from pacman (arch/<host>.packages) and only the config is set
 # here; everywhere else Nix installs them too.
 {
+  inputs,
   lib,
   pkgs,
   isArch,
   ...
 }:
 let
+  claudeConfigBackup = pkgs.runCommand "claude-config-backup" { } ''
+    install -Dm755 ${inputs.claude-config-backup}/.local/bin/backup-claude-config $out/bin/backup-claude-config
+  '';
   nnn = {
     bookmarks = {
       D = "~/Downloads";
@@ -62,6 +66,7 @@ in
     ++ [
 
       # misc
+      claudeConfigBackup
       cowsay
       file
       which

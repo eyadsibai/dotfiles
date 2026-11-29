@@ -82,15 +82,3 @@ jobs:
           extra_nix_config: access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
       - name: Lint Nix, shell, and Python files
         run: nix develop -c scripts/lint
-
-  plugin-tests:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Run meetplanner and media unit tests
-        run: |
-          python3 -B -m unittest discover -s files/omarchy/.config/omarchy/plugins/eyad.meetplanner/tests -v
-          node --test files/omarchy/.config/omarchy/plugins/eyad.meetplanner/tests/model.test.js
-          python3 -B -m unittest discover -s files/media/tests -v

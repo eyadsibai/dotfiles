@@ -168,25 +168,28 @@ Omarchy updates can't silently overwrite it or leave it behind:
   repo. The layout it generates stays out of it (`~/.config/hypr/hyprmoncfg-monitors.lua`,
   loaded by the last line of `hyprland.lua`, which does nothing where the file is absent).
 
-## TV and the living room
+## TV, the living room, and standalone plugins
 
-`files/tv` is live TV in mpv: `tv` resumes the last channel, with a channel menu by
-category, favourites, a second muted TV in the corner (`tv --pip`) and a bar widget
-(`eyad.tv`). `tv-check` probes the playlist every week, hiding dead channels and bringing
-back the ones that return. The keys are in [files/tv/README.md](files/tv/README.md).
+Five self-contained projects live in their own public repositories (`flake = false` inputs in
+`flake.nix`, linked live from `~/dev/<repo>` when cloned locally and from the pinned flake input
+otherwise via `modules/home/files.nix`):
 
-`files/media` is the living room: `media` drives the LG (`lgtv`) or Samsung (`samsungtv`) TV,
-the Sonos through `soco-cli`, DLNA casting (`dlna`), a wireless 4K second screen via
-Sunshine + Moonlight (`tv-screen`), and scenes in `~/.config/media/scenes/`.
-The `eyad.media` Omarchy bar widget puts the same controls in the bar: TV power, Sonos
-volume, playback, wireless screen, scenes, a remote and casting.
-
-Casting is our own: `cast` is a small background service that owns the TV over DLNA.
-It keeps a queue (or plays a whole folder in order), remembers where each video stopped,
-plays links through yt-dlp, converts what the TV can't play with ffmpeg on the fly, and
-sends subtitles (a `.srt`/`.ass`/`.vtt` next to the video, or a text track inside it).
-The caster window (`media gui`, or "Open the caster…" in the panel) is the UI for it:
-search `~/Videos`, `~/Downloads` and `~/Movies`, paste a link, and manage the queue.
+- **[omarchy-tv](https://github.com/eyadsibai/omarchy-tv)**: live TV in mpv (`tv`) with grouped
+  `uosc` menus, favourites, instant dual-window Hyprland PiP (`tv --pip`, `tv --swap`), weekly
+  streak-based pruning/revival (`tv-check`), and the `eyad.tv` bar widget. Only the personal
+  playlist (`files/tv/.config/tv/tv.m3u`) stays in this repo.
+- **[omarchy-tv-remote](https://github.com/eyadsibai/omarchy-tv-remote)**: `media`, `lgtv`
+  (LG webOS SSAP CLI + computer-vision letter-grid typing + Developer Mode auto-renewal),
+  `samsungtv`, `dlna`, `cast` (queue/resume DLNA caster with VA-API/NVENC 4K HEVC transcoding
+  and `yt-dlp`), `tv-screen` (wireless 4K@60 extended screen via Sunshine + Moonlight with
+  PipeWire audio routing), and the `eyad.media` bar panel, remote, and caster windows. Personal
+  Sonos IP and scenes stay in `files/media/.config/media/`.
+- **[omarchy-meetplanner](https://github.com/eyadsibai/omarchy-meetplanner)**: WorldTimeBuddy-style
+  hour grid and shared working-hours overlap widget (`eyad.meetplanner`) for Elsewhen's cities.
+- **[omarchy-cava-bar](https://github.com/eyadsibai/omarchy-cava-bar)**: MPRIS-gated `cava`
+  spectrum visualizer (`eyad.cava`) for the Omarchy bar.
+- **[claude-config-backup](https://github.com/eyadsibai/claude-config-backup)**: `backup-claude-config`
+  CLI archiving `~/.claude`, filtered `~/.claude.json`, and `~/.agents` without caches or transcripts.
 
 ## Decisions worth knowing
 
@@ -378,8 +381,8 @@ day needs:
 
 `host` defaults to the current machine; on Arch, `switch` and `build` act on the Home Manager
 configuration, and `switch` moves files it would replace aside as `*.hm-backup`. CI
-evaluates every host on every push, builds `pkgs/`, checks the formatting, and runs
-`files/tv`'s tests and the homelab's VM test when what they cover changes.
+evaluates every host on every push, builds `pkgs/`, checks formatting and linting, and
+runs the homelab's VM test when what it covers changes.
 
 Small things in `modules/home/` I'd miss if they were gone:
 

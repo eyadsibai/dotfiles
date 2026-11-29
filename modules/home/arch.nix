@@ -6,6 +6,7 @@
 # tooling (nh, nil, nixd, devenv), and cava below.
 {
   config,
+  inputs,
   lib,
   pkgs,
   repoDir,
@@ -25,11 +26,18 @@ let
   );
   spotifyApplied = "${config.xdg.stateHome}/spotify-theme/applied";
 
-  # Every Omarchy bar plugin linked by this host (`files/<pkg>/.config/omarchy/plugins`).
-  # Quickshell loads plugins once at startup, so when any plugin file changes a switch
-  # triggers `omarchy-restart-shell` in the background; untouched switches don't blink the bar.
+  # Every Omarchy bar plugin linked by this host (local `files/<pkg>/.config/omarchy/plugins`
+  # plus standalone plugin repos). Quickshell loads plugins once at startup, so when any
+  # plugin file changes a switch triggers `omarchy-restart-shell` in the background;
+  # untouched switches don't blink the bar.
   shellPluginDirs = lib.filter builtins.pathExists (
     map (pkg: ../../files + "/${pkg}/.config/omarchy/plugins") config.my.files
+    ++ [
+      inputs.omarchy-meetplanner
+      inputs.omarchy-cava-bar
+      "${inputs.omarchy-tv}/.config/omarchy/plugins"
+      "${inputs.omarchy-tv-remote}/.config/omarchy/plugins"
+    ]
   );
   shellPluginInputs = builtins.hashString "sha256" (
     lib.concatMapStrings (f: "${toString f}:${builtins.hashFile "sha256" f}\n") (
@@ -54,7 +62,35 @@ in
   # cannot open PNGs.
   xdg.mime.enable = false;
 
-  # Shared Omarchy tweaks; each host adds its own host-<name> package last
+  # Standalone tools and plugins split into their own repos (live-linked from ~/dev/<name>
+  # when cloned locally, otherwise from flake.lock); personal overrides in my.files win.
+  my.repoFiles = [
+    {
+      name = "claude-config-backup";
+      src = inputs.claude-config-backup;
+    }
+    {
+      name = "omarchy-tv-remote";
+      src = inputs.omarchy-tv-remote;
+    }
+    {
+      name = "omarchy-tv";
+      src = inputs.omarchy-tv;
+    }
+    {
+      name = "omarchy-meetplanner";
+      src = inputs.omarchy-meetplanner;
+      targetPrefix = ".config/omarchy/plugins/eyad.meetplanner";
+    }
+    {
+      name = "omarchy-cava-bar";
+      src = inputs.omarchy-cava-bar;
+      targetPrefix = ".config/omarchy/plugins/eyad.cava";
+    }
+  ];
+
+  # Shared Omarchy tweaks and personal data (`tv.m3u`, `media/config` + `scenes/`);
+  # each host adds its own host-<name> package last.
   my.files = [
     "alacritty"
     "foot"
