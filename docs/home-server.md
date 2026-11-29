@@ -108,11 +108,13 @@ anywhere (Plex can't use the GPU until then).
 ## 4. Secure Boot (optional, later)
 
 As root on the server: `sbctl create-keys`, then set `my.secureBoot.enable = true` in
-`hosts/home-server/default.nix` and `just deploy home-server`. Check that `sbctl verify`
-lists everything as signed, then put the firmware's Secure Boot in setup mode, run
-`sbctl enroll-keys --microsoft`, reboot, and turn Secure Boot on. `bootctl status`
-should say "Secure Boot: enabled (user)". Enroll the TPM again (step 3) so PCR 7
-matches the new state.
+`hosts/home-server/default.nix` and `just deploy home-server`. Check with `sbctl verify`
+that `/boot/EFI/Linux/nixos-generation-*.efi` and `systemd-bootx64.efi` are signed
+(raw kernels in `/boot/EFI/nixos/` show `✗` by design: the signed Lanzaboote stub
+verifies both the kernel and the secret-appended initrd by hash). Then put the
+firmware's Secure Boot in setup mode, run `sbctl enroll-keys --microsoft`, reboot, and
+turn Secure Boot on. `bootctl status` should say "Secure Boot: enabled (user)". Enroll
+the TPM again (step 3) so PCR 7 matches the new state.
 
 ## Day to day
 

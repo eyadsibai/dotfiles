@@ -11,6 +11,7 @@
 {
   inputs,
   lib,
+  pkgs,
   username,
   ...
 }:
@@ -152,6 +153,16 @@
       authorizedKeyFiles = [ ../../modules/nixos/authorized-keys ];
     };
   };
+
+  # Ensure the initrd SSH host key exists on /persist before systemd-boot or
+  # lanzaboote runs append-initrd-secrets (which hashes the secret-appended initrd
+  # into the signed Lanzaboote PE stub). Keeps a pre-staged key untouched.
+  system.activationScripts.initrdSshHostKey.text = ''
+    if [ -d /persist ] && [ ! -s /persist/etc/ssh/initrd_ssh_host_ed25519_key ]; then
+      install -d -m 0755 /persist/etc/ssh
+      ${pkgs.openssh}/bin/ssh-keygen -q -t ed25519 -N "" -f /persist/etc/ssh/initrd_ssh_host_ed25519_key
+    fi
+  '';
 
   home-manager.users.${username}.home.stateVersion = "26.05";
 
