@@ -23,6 +23,7 @@ let
     "tests"
     "examples"
     ".github"
+    "packaging"
     ".git"
     ".gitignore"
     ".stow-local-ignore"

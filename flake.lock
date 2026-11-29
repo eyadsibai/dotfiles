@@ -1475,11 +1475,11 @@
     "omarchy-tv-remote": {
       "flake": false,
       "locked": {
-        "lastModified": 1795958825,
-        "narHash": "sha256-WdEkWldMm8BiHHv+X5IT9BVkcF/xqOSLnbLei1mccRw=",
+        "lastModified": 1795969513,
+        "narHash": "sha256-ybwuc2lcRMVNboDtvXwEFJgh5bfUdgiPnW4lO1wc1/0=",
         "owner": "eyadsibai",
         "repo": "omarchy-tv-remote",
-        "rev": "c83790e6460399e985530b9e468ef09da8695dfa",
+        "rev": "dea3e06b460751e0ecfcbe4204aeaf5b064005b0",
         "type": "github"
       },
       "original": {
