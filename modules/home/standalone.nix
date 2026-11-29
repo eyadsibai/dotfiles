@@ -9,6 +9,7 @@
 {
   home.username = username;
   home.homeDirectory = "/home/${username}";
+  home.enableNixpkgsReleaseCheck = false; # nixpkgs-unstable and home-manager master move independently around branch-offs
   programs.home-manager.enable = true;
   targets.genericLinux.enable = true; # desktop entries and XDG paths for Nix's apps
 

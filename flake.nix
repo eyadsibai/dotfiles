@@ -60,7 +60,9 @@
     nixarchy = {
       url = "github:olafkfreund/nixarchy";
       inputs.nixpkgs.follows = "nixpkgs";
+      inputs.nixpkgs-stable.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
+      inputs.home-manager-stable.follows = "home-manager";
       inputs.sops-nix.follows = "sops-nix";
       inputs.nix-index-database.follows = "nix-index-database";
       inputs.nixos-hardware.follows = "nixos-hardware";
@@ -98,6 +100,7 @@
         home-manager.useUserPackages = true;
         home-manager.backupFileExtension = "hm-backup";
         home-manager.extraSpecialArgs = specialArgs;
+        home-manager.sharedModules = [ { home.enableNixpkgsReleaseCheck = false; } ];
       };
 
       mkNixos =
@@ -257,6 +260,7 @@
         ++ [
           "checks.x86_64-linux.homelab"
           "checks.x86_64-linux.home-server-full-eval"
+          "checks.x86_64-linux.workstation-buildkite-eval"
           "checks.x86_64-linux.arch-caches-sync"
         ];
 
@@ -304,6 +308,17 @@
                       parityDisks.parity1 = "/dev/disk/by-id/dummy-parity1-part1";
                     };
                   };
+                }
+              ];
+            }).config.system.build.toplevel;
+          # Evaluates the opt-in Buildkite module (modules/nixos/ci/buildkite.nix) on workstation.
+          workstation-buildkite-eval =
+            (self.nixosConfigurations.workstation.extendModules {
+              modules = [
+                ./modules/nixos/ci/buildkite.nix
+                {
+                  sops.validateSopsFiles = false;
+                  my.buildkite.secretsFile = ./flake.nix;
                 }
               ];
             }).config.system.build.toplevel;
