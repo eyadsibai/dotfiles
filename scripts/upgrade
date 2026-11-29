@@ -172,9 +172,9 @@ sort_changes() {
   done < <(dirty)
 }
 
-# One line for each direct input that flake.lock has moved since the run started:
-# "nixpkgs 1a2b3c4..5d6e7f8", or the name alone for an input locked by hash
-moved_inputs() {
+# Direct inputs that flake.lock moved since the run started, as TSV rows:
+#   name \t type \t owner \t repo \t old_rev \t new_rev
+moved_inputs_tsv() {
   jq -rn --slurpfile old <(git show "$start_head:flake.lock") --slurpfile new flake.lock '
     def locks: . as $lock
       | $lock.nodes[$lock.root].inputs | to_entries
@@ -183,9 +183,54 @@ moved_inputs() {
     ($old[0] | locks) as $was
     | $new[0] | locks | to_entries[]
     | select($was[.key] != .value)
-    | if $was[.key].rev and .value.rev
-      then "\(.key) \($was[.key].rev[0:7])..\(.value.rev[0:7])"
-      else .key end'
+    | [
+        .key,
+        (.value.type // ""),
+        (.value.owner // ""),
+        (.value.repo // ""),
+        ($was[.key].rev // ""),
+        (.value.rev // "")
+      ] | @tsv'
+}
+
+# Build an AGENTS.md-style commit body for moved flake inputs, querying GitHub compare
+# (bounded with a short timeout) for upstream commit subjects and falling back to
+# `<name> <old>..<new>` when offline or for non-GitHub inputs.
+lock_changelog() {
+  local name type owner repo old_rev new_rev short json line first=true
+  local -a gh_cmd=(gh api)
+  command -v timeout >/dev/null && gh_cmd=(timeout 5 gh api)
+  while IFS=$'\t' read -r name type owner repo old_rev new_rev; do
+    [[ -n $name ]] || continue
+    if [[ -n $old_rev && -n $new_rev ]]; then
+      short="$name ${old_rev:0:7}..${new_rev:0:7}"
+    else
+      short="$name"
+    fi
+    line=""
+    if [[ $type == github && -n $owner && -n $repo && -n $old_rev && -n $new_rev ]] && command -v gh >/dev/null; then
+      json=$("${gh_cmd[@]}" "repos/$owner/$repo/compare/$old_rev...$new_rev" 2>/dev/null || true)
+      if [[ -n $json ]]; then
+        line=$(jq -r --arg h "$short" '
+          (.total_commits // (.commits | length)) as $total
+          | ([.commits[]? | select((.parents | length) <= 1) | .commit.message | split("\n")[0]]) as $plain
+          | (if ($plain | length) > 0 then $plain else [.commits[]? | .commit.message | split("\n")[0]] end) as $msgs
+          | if $total == 0 or ($msgs | length) == 0 then
+              $h
+            elif $total == 1 then
+              "\($h): \($msgs[0])"
+            elif $total <= 15 then
+              "\($h) (\($total) commits):\n" + ($msgs[:8] | map("- " + .) | join("\n"))
+            else
+              "\($h) (\($total) commits):\n" + ($msgs[-5:] | map("- " + .) | join("\n"))
+            end
+        ' <<<"$json" 2>/dev/null || true)
+      fi
+    fi
+    $first || echo
+    first=false
+    echo "${line:-$short}"
+  done < <(moved_inputs_tsv)
 }
 
 # "a", "a and b", "a, b and c"
@@ -340,13 +385,19 @@ for path in "${ours[@]}"; do
 done
 if $lock_moved; then
   step "Commit flake.lock"
-  moved=$(moved_inputs)
-  echo "$moved"
-  mapfile -t names < <(cut -d' ' -f1 <<<"$moved")
-  if [[ -n $moved ]]; then subject="flake: update $(join_names "${names[@]}")"; else subject="flake: update inputs"; fi
+  mapfile -t names < <(moved_inputs_tsv | cut -f1)
+  moved=$(lock_changelog)
+  if ((${#names[@]})); then subject="flake: update $(join_names "${names[@]}")"; else subject="flake: update inputs"; fi
+  printf '%s\n\n%s\n' "$subject" "$moved"
   if ask "Commit it?" false; then
-    msg=$(gum input --width 80 --value "$subject" --placeholder "commit message")
-    [[ -n $msg ]] && git commit -m "$msg" ${moved:+-m "$moved"} -- flake.lock
+    msg_file=$(mktemp)
+    printf '%s\n\n%s\n' "$subject" "$moved" >"$msg_file"
+    if [[ -t 0 ]]; then
+      git commit -e -F "$msg_file" -- flake.lock
+    else
+      git commit -F "$msg_file" -- flake.lock
+    fi
+    rm -f "$msg_file"
   fi
 fi
 if ((${#rest[@]})); then
