@@ -1459,11 +1459,11 @@
     "omarchy-tv": {
       "flake": false,
       "locked": {
-        "lastModified": 1795957735,
-        "narHash": "sha256-XtSryeJlvfD4aGOtBCCkJRbp+BI/CjWxwN96kcTWZFs=",
+        "lastModified": 1795971114,
+        "narHash": "sha256-z35eQv9EYNg649szk4OKBAn3VYbjkBiQ/c0WQloV20A=",
         "owner": "eyadsibai",
         "repo": "omarchy-tv",
-        "rev": "f792c6d315a399d36a486e1215e94808a82a3dbc",
+        "rev": "49c34a4a929bf6c29b489a6ec8ac667b365b402d",
         "type": "github"
       },
       "original": {

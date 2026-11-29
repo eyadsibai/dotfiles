@@ -17,9 +17,11 @@ let
   # Repo-only files inside a package or standalone repository
   ignored = [
     "README.md"
+    "CHANGELOG.md"
     "LICENSE"
     "install.sh"
     "ruff.toml"
+    ".luacheckrc"
     "tests"
     "examples"
     ".github"
