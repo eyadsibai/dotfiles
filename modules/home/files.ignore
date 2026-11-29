@@ -1,0 +1,18 @@
+# Repo-only files inside a files/ package or a standalone repository: one name per
+# line, matched at any depth, never linked into ~. files.nix reads this list, and so
+# does scripts/repos, to tell which of a checkout's files a switch would link.
+README.md
+CHANGELOG.md
+LICENSE
+install.sh
+ruff.toml
+.luacheckrc
+tests
+examples
+.github
+packaging
+.git
+.gitignore
+.stow-local-ignore
+.ruff_cache
+__pycache__

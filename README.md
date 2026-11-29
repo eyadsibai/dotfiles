@@ -196,8 +196,14 @@ moving or removing a file is not: which files get a link is read from the revisi
 `flake.lock` pins, so the change has to be pushed and the lock moved (`just upgrade` offers
 both, or `git push` there and `just update <repo>` here) before a switch links it. For the
 same reason a checkout that's behind the lock leaves links dangling until it's pulled, which
-`just upgrade` also offers. `just switch` and `just doctor` say when a checkout and the lock
-disagree (`scripts/repos`).
+`just upgrade` also offers. A checkout on a branch of its own (a pull request's) is fine for
+as long as the branch only edits files; once it adds or removes one, only merging it settles
+that, since the lock follows `main`. `just switch`, `just upgrade` and `just doctor` name the
+files a checkout has that the lock doesn't link, or the other way round, and say which of
+these it is (`scripts/repos`).
+
+A repo-only file at the top of one of these repos (a changelog, a linter's config) needs its
+name in `modules/home/files.ignore`, or the next switch links it into `~`.
 
 ## Decisions worth knowing
 

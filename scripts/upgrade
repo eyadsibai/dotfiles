@@ -20,6 +20,7 @@
 #             Ubuntu: rewrite apt/<host>.packages if it no longer matches the machine
 #   commit    flake.lock on its own, then whatever else this run changed
 #   push      git push, when this checkout is ahead of its upstream
+#   repos     again: any standalone repo whose files still aren't the ones the lock links
 #   reboot    if the running kernel was replaced
 #
 # Each step asks first; a step with nothing to do is skipped without asking.
@@ -480,7 +481,15 @@ if upstream=$(git rev-parse --abbrev-ref '@{upstream}' 2>/dev/null) &&
   fi
 fi
 
-# 14. Reboot when the running kernel is no longer the installed one
+# 14. The standalone repos once more, now that the pulls, the pushes and the new lock
+# are in: any whose files still aren't the ones the lock links, with what settles it.
+# `just switch` says the same as it finishes, but that has scrolled away by now.
+if ! repos_off=$(scripts/repos check); then
+  step "Standalone repos whose files aren't the ones flake.lock links"
+  echo "$repos_off"
+fi
+
+# 15. Reboot when the running kernel is no longer the installed one
 if reboot_due; then
   step "The running kernel was replaced"
   ask "Reboot now?" false && systemctl reboot

@@ -2,18 +2,23 @@
 # The standalone repos that modules/home/files.nix links into ~ (my.repoFiles: the TV,
 # its remote, the bar plugins, the Claude backup). Which of a repo's files get a link is
 # read from the revision flake.lock pins, but each link points into the live checkout
-# beside this one (~/dev/<name>) wherever the repo is cloned. The two only agree while
-# the checkout sits at the pinned revision: behind it, the lock lists files the checkout
-# doesn't have yet, and their links dangle; ahead of it, the checkout has files nothing
-# links, and links to files it has since removed.
+# beside this one (~/dev/<name>) wherever the repo is cloned. What a file says is live
+# the moment it's edited, so the two can only come apart over which files exist: one
+# the pinned revision has and the checkout doesn't is a dangling link, and one the
+# checkout has and the pinned revision doesn't is linked nowhere.
 #
-#   check   say which checkouts aren't at the pinned revision, and exit 1 if any
+#   check   list each checkout whose files aren't the ones the lock links, with why
+#           (behind or ahead of the pinned revision, or on another branch than the lock
+#           follows) and what settles it; exit 1 if any
 #           (default; reads only what's on disk, so `just switch` and `just doctor` run it)
-#   list    each repo cloned here, as name <TAB> checkout <TAB> pinned revision
-#           (`just upgrade` pulls and pushes these before it moves the lock)
+#   list    each repo cloned here, as name <TAB> checkout <TAB> pinned revision <TAB>
+#           the branch the lock follows (`just upgrade` pulls and pushes these before
+#           it moves the lock)
 #
 # A repo that isn't cloned here is linked from the Nix store at the pinned revision,
-# which can't disagree with itself, so it is left out of both.
+# which can't disagree with itself, so it is left out of both. So is, from check, a
+# checkout at another revision or on another branch whose files are still the same
+# ones: its links are all right.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -23,31 +28,87 @@ dev_dir=$(dirname "$PWD")
 state=${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/repos
 
 list() {
-  local entry name dir rev
+  local entry name dir rev followed
   for entry in "$state"/*; do
     name=${entry##*/}
     dir=$dev_dir/$name
     [[ -e $dir/.git ]] || continue
-    rev=$(jq -r --arg name "$name" '.nodes[.nodes[.root].inputs[$name] | strings].locked.rev // empty' flake.lock)
-    [[ -n $rev ]] || continue
-    printf '%s\t%s\t%s\n' "$name" "$dir" "$rev"
+    # The branch is the one the input names, or else the remote's default, which is
+    # what a `github:owner/repo` input follows
+    IFS=$'\t' read -r rev followed < <(jq -r --arg name "$name" '
+      .nodes[.nodes[.root].inputs[$name] | strings]
+      | select(.locked.rev) | [.locked.rev, .original.ref // ""] | @tsv' flake.lock) || true
+    [[ -n ${rev:-} ]] || continue
+    if [[ -z ${followed:-} ]]; then
+      followed=$(git -C "$dir" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)
+      followed=${followed#origin/}
+    fi
+    printf '%s\t%s\t%s\t%s\n' "$name" "$dir" "$rev" "$followed"
   done
 }
 
+# The paths on stdin that a switch links: none with a repo-only name anywhere in it
+linkable() {
+  awk -F/ '
+    NR == FNR { if ($0 != "" && $0 !~ /^#/) skip[$0] = 1; next }
+    { for (i = 1; i <= NF; i++) if ($i in skip) next; print }
+  ' modules/home/files.ignore - | LC_ALL=C sort
+}
+
+# A list of paths, one per line, as "2 (a, b)" or "12 (a, b and 10 more)"
+counted() {
+  local -a paths
+  mapfile -t paths <<<"$1"
+  if ((${#paths[@]} > 2)); then
+    echo "${#paths[@]} (${paths[0]}, ${paths[1]} and $((${#paths[@]} - 2)) more)"
+  else
+    echo "${#paths[@]} (${paths[0]}${paths[1]:+, ${paths[1]}})"
+  fi
+}
+
 check() {
-  local name dir rev head drift=0
-  while IFS=$'\t' read -r name dir rev; do
+  local name dir rev followed head branch path pinned here missing extra why fix drift=0
+  while IFS=$'\t' read -r name dir rev followed; do
     head=$(git -C "$dir" rev-parse --quiet --verify HEAD) || continue
-    [[ $head == "$rev" ]] && continue
-    drift=1
     if ! git -C "$dir" cat-file -e "$rev^{commit}" 2>/dev/null; then
-      echo "$name: flake.lock pins ${rev:0:7}, which the checkout hasn't fetched: links to files added since dangle until it's pulled (just upgrade offers to)"
+      drift=1
+      echo "$name: flake.lock pins ${rev:0:7}, which the checkout hasn't fetched, so the two can't be compared; any file added since has a dangling link. To settle: pull it (just upgrade offers to)"
+      continue
+    fi
+    pinned=$(git -C "$dir" -c core.quotePath=false ls-tree -r --name-only "$rev" | linkable)
+    # Tracked files that are there: an uncommitted delete counts, a scratch file doesn't
+    here=$(git -C "$dir" -c core.quotePath=false ls-files | while IFS= read -r path; do
+      if [[ -e $dir/$path || -L $dir/$path ]]; then printf '%s\n' "$path"; fi
+    done | linkable)
+    missing=$(LC_ALL=C comm -23 <(printf '%s\n' "$pinned") <(printf '%s\n' "$here"))
+    extra=$(LC_ALL=C comm -13 <(printf '%s\n' "$pinned") <(printf '%s\n' "$here"))
+    [[ -z $missing && -z $extra ]] && continue
+    drift=1
+
+    branch=$(git -C "$dir" symbolic-ref --quiet --short HEAD || true)
+    if [[ $head == "$rev" ]]; then
+      why="checkout has uncommitted changes"
+      fix="commit them, then push and pin (just upgrade offers both)"
+    elif [[ -n $followed && -n $branch && $branch != "$followed" ]]; then
+      # No update settles this one: `nix flake update` only ever pins the followed branch
+      why="checkout is on $branch, flake.lock follows $followed (${rev:0:7})"
+      fix="merge the branch and pin it, or switch the checkout back to $followed"
     elif git -C "$dir" merge-base --is-ancestor HEAD "$rev"; then
-      echo "$name: checkout is $(git -C "$dir" rev-list --count "HEAD..$rev") commit(s) behind flake.lock (${rev:0:7}): links to files added since dangle until it's pulled (just upgrade offers to)"
+      why="checkout is $(git -C "$dir" rev-list --count "HEAD..$rev") commit(s) behind flake.lock (${rev:0:7})"
+      fix="pull it (just upgrade offers to)"
     elif git -C "$dir" merge-base --is-ancestor "$rev" HEAD; then
-      echo "$name: checkout is $(git -C "$dir" rev-list --count "$rev..HEAD") commit(s) ahead of flake.lock (${rev:0:7}): what they add or remove isn't linked right until they're pushed and pinned (just upgrade offers to)"
+      why="checkout is $(git -C "$dir" rev-list --count "$rev..HEAD") commit(s) ahead of flake.lock (${rev:0:7})"
+      fix="push and pin them (just upgrade offers both)"
     else
-      echo "$name: checkout (${head:0:7}) and flake.lock (${rev:0:7}) have diverged: links follow the lock's list of files, not the checkout's"
+      why="checkout (${head:0:7}) and flake.lock (${rev:0:7}) have diverged"
+      fix="merge the two, then push and pin the result"
+    fi
+    if [[ -n $missing && -n $extra ]]; then
+      echo "$name: $why. Links that dangle: $(counted "$missing"); files not linked: $(counted "$extra"). To settle: $fix"
+    elif [[ -n $missing ]]; then
+      echo "$name: $why. Links that dangle: $(counted "$missing"). To settle: $fix"
+    else
+      echo "$name: $why. Files not linked: $(counted "$extra"). To settle: $fix"
     fi
   done < <(list)
   return $drift

@@ -14,24 +14,11 @@ let
   devDir = dirOf repoDir;
   reposStateDir = "${config.xdg.stateHome}/dotfiles/repos";
 
-  # Repo-only files inside a package or standalone repository
-  ignored = [
-    "README.md"
-    "CHANGELOG.md"
-    "LICENSE"
-    "install.sh"
-    "ruff.toml"
-    ".luacheckrc"
-    "tests"
-    "examples"
-    ".github"
-    "packaging"
-    ".git"
-    ".gitignore"
-    ".stow-local-ignore"
-    ".ruff_cache"
-    "__pycache__"
-  ];
+  # Repo-only files inside a package or standalone repository. The names are in a file
+  # of their own because scripts/repos needs the same list.
+  ignored = lib.filter (line: line != "" && !lib.hasPrefix "#" line) (
+    lib.splitString "\n" (builtins.readFile ./files.ignore)
+  );
 
   # Every file under dir, as paths relative to it
   walk =

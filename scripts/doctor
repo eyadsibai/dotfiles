@@ -4,7 +4,7 @@
 #   - git checkout: uncommitted changes, untracked files invisible to Nix, ahead/behind
 #   - ~/.hm-backup files moved aside by earlier switches (listed, never deleted)
 #   - links in ~ whose file is gone, and standalone repos (scripts/repos) whose checkout
-#     isn't at the revision flake.lock pins
+#     doesn't have the files flake.lock links
 #   - root-owned config & firewall drift on Home Manager hosts (host-system --check)
 #   - Omarchy mirror, detached symlinks, unreviewed migrations and upstream default diffs
 #   - pacman / apt package list drift
@@ -133,12 +133,12 @@ if [[ -d $gen/home-files ]]; then
   fi
 fi
 
-# 3. Standalone repos linked live into ~: each checkout against the revision flake.lock pins
+# 3. Standalone repos linked live into ~: each checkout's files against the ones flake.lock links
 mapfile -t repos < <(scripts/repos list 2>/dev/null)
 if ((${#repos[@]})); then
   section "Standalone repos"
   if out=$(scripts/repos check 2>&1); then
-    ok "${#repos[@]} checkout(s) at the revisions flake.lock pins"
+    ok "${#repos[@]} checkout(s) have the files flake.lock links"
   else
     while IFS= read -r line; do
       [[ -n $line ]] && warn "$line"
