@@ -1,0 +1,212 @@
+#!/usr/bin/env bash
+# `just doctor`: one read-only health check across NixOS, macOS, Arch and Ubuntu (spark).
+# Surfaces drift and sharp edges without changing anything or asking for sudo:
+#   - git checkout: uncommitted changes, untracked files invisible to Nix, ahead/behind
+#   - ~/.hm-backup files moved aside by earlier switches (listed, never deleted)
+#   - root-owned config & firewall drift on Home Manager hosts (host-system --check)
+#   - Omarchy mirror, detached symlinks, unreviewed migrations and upstream default diffs
+#   - pacman / apt package list drift
+#   - failed systemd units (system and user) and pending kernel/initrd reboots
+#
+# usage: doctor [host]
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+
+host=${1:-$(hostname -s)}
+os=$(uname -s)
+arch=false
+[[ -e /etc/arch-release ]] && arch=true
+apt=false
+[[ -x /usr/bin/apt-get ]] && apt=true
+nixos=false
+[[ -e /etc/NIXOS ]] && nixos=true
+home_only=false
+[[ $os == Linux ]] && ! $nixos && home_only=true
+
+issues=0
+warnings=0
+
+ok() { printf '  \e[32m✓\e[0m %s\n' "$*"; }
+warn() {
+  warnings=$((warnings + 1))
+  printf '  \e[33m!\e[0m %s\n' "$*"
+}
+bad() {
+  issues=$((issues + 1))
+  printf '  \e[31m✗\e[0m %s\n' "$*"
+}
+section() { printf '\n\e[1m%s\e[0m\n' "$*"; }
+
+reboot_due() {
+  local part
+  if [[ -e /run/booted-system ]]; then
+    for part in kernel initrd kernel-modules; do
+      [[ $(readlink /run/booted-system/$part) == "$(readlink /run/current-system/$part)" ]] || return 0
+    done
+    return 1
+  fi
+  if $apt; then
+    [[ -f /var/run/reboot-required ]]
+    return
+  fi
+  $arch && ! pacman -Qqo "/usr/lib/modules/$(uname -r)/modules.builtin" &>/dev/null
+}
+
+# 1. Repository & flake state
+section "Repository ($host)"
+untracked=()
+dirty_count=0
+while IFS= read -r -d '' entry; do
+  status=${entry:0:2}
+  path=${entry:3}
+  if [[ $status == "??" ]]; then
+    case $path in
+      flake.nix | hosts/* | modules/* | pkgs/* | overlays/* | files/* | arch/* | apt/* | scripts/*)
+        untracked+=("$path")
+        ;;
+    esac
+  else
+    dirty_count=$((dirty_count + 1))
+  fi
+done < <(git status --porcelain -z --no-renames --untracked-files=all)
+
+if ((${#untracked[@]})); then
+  bad "${#untracked[@]} untracked file(s) invisible to Nix until \`git add -N\`: ${untracked[*]}"
+fi
+if ((dirty_count)); then
+  warn "$dirty_count uncommitted tracked change(s) in working tree"
+elif ((${#untracked[@]} == 0)); then
+  ok "working tree clean"
+fi
+
+if upstream=$(git rev-parse --abbrev-ref '@{upstream}' 2>/dev/null); then
+  ahead=$(git rev-list --count "$upstream..HEAD" 2>/dev/null || echo 0)
+  behind=$(git rev-list --count "HEAD..$upstream" 2>/dev/null || echo 0)
+  if ((ahead || behind)); then
+    warn "branch is ${ahead} ahead, ${behind} behind $upstream (last fetched)"
+  else
+    ok "in sync with $upstream"
+  fi
+fi
+
+lock_age=$(git log -1 --format='%cr (%h)' -- flake.lock 2>/dev/null || echo "unknown")
+ok "flake.lock updated $lock_age"
+
+# 2. Home Manager backup files in ~ (never deleted automatically)
+section "Home directory"
+mapfile -t backups < <(find "$HOME" -maxdepth 4 -name '*.hm-backup' 2>/dev/null | LC_ALL=C sort)
+if ((${#backups[@]})); then
+  warn "${#backups[@]} *.hm-backup file(s) moved aside by Home Manager:"
+  for b in "${backups[@]}"; do
+    printf '      %s\n' "${b/#"$HOME"/\~}"
+  done
+else
+  ok "no *.hm-backup files under ~"
+fi
+
+# 3. Host system files & firewall on standalone Home Manager machines
+if $home_only; then
+  section "Host system & firewall"
+  if out=$(scripts/host-system --check "$host" 2>&1); then
+    ok "root-owned files and firewall match repo"
+  else
+    while IFS= read -r line; do
+      [[ -n $line ]] && warn "$line (run \`just switch\` to apply)"
+    done <<<"$out"
+  fi
+fi
+
+# 4. Omarchy (Arch)
+if $arch; then
+  section "Omarchy"
+  if grep -q '^Server *= *https://stable-mirror\.omarchy\.org/' /etc/pacman.d/mirrorlist 2>/dev/null; then
+    ok "pacman mirrorlist points at Omarchy's stable mirror"
+  else
+    warn "/etc/pacman.d/mirrorlist does not point at https://stable-mirror.omarchy.org/"
+  fi
+
+  links_out=$(scripts/omarchy-links check 2>&1 || true)
+  if grep -qE '^(detached|migration)' <<<"$links_out"; then
+    bad "detached links or unreviewed migrations (\`just omarchy-adopt\`):"
+    while IFS= read -r line; do
+      [[ $line =~ ^(detached|migration|          touches:) ]] && printf '      %s\n' "$line"
+    done <<<"$links_out"
+  else
+    ok "linked files intact; no unreviewed migrations"
+  fi
+
+  defs_rc=0
+  defs_out=$(scripts/omarchy-defaults check 2>&1) || defs_rc=$?
+  if ((defs_rc != 0)); then
+    warn "omarchy-defaults check failed: ${defs_out%%$'\n'*}"
+  elif [[ -z $defs_out || $defs_out == "No Omarchy default"* ]]; then
+    ok "${defs_out:-Omarchy defaults reviewed}"
+  elif [[ $defs_out == *"older than"* ]]; then
+    warn "$defs_out"
+  else
+    count=$(grep -cE '^(changed|new|removed) ' <<<"$defs_out" || true)
+    if ((count)); then
+      warn "$count unreviewed Omarchy default change(s) (\`just omarchy-review\`)"
+    else
+      ok "$defs_out"
+    fi
+  fi
+fi
+
+# 5. Package lists (Arch / Ubuntu)
+if $arch; then
+  section "Packages (arch/$host.packages)"
+  pkg_diff=$(scripts/arch-packages diff "$host" 2>/dev/null || true)
+  if [[ -z $pkg_diff ]]; then
+    ok "installed packages match arch/common.packages + arch/$host.packages"
+  else
+    added=$(grep -c '^+' <<<"$pkg_diff" || true)
+    missing=$(grep -c '^-' <<<"$pkg_diff" || true)
+    warn "$added unlisted (+), $missing missing/absorbed (-) vs package lists (\`just arch-review\`)"
+  fi
+elif $apt; then
+  section "Packages (apt/$host.packages)"
+  pkg_diff=$(scripts/apt-packages diff "$host" 2>/dev/null || true)
+  if [[ -z $pkg_diff ]]; then
+    ok "installed apt packages match apt/$host.packages"
+  else
+    added=$(grep -c '^+' <<<"$pkg_diff" || true)
+    missing=$(grep -c '^-' <<<"$pkg_diff" || true)
+    warn "$added unlisted (+), $missing missing (-) vs apt/$host.packages (\`just apt-review\`)"
+  fi
+fi
+
+# 6. Services & kernel (Linux)
+if [[ $os == Linux ]]; then
+  section "Runtime"
+  if command -v systemctl >/dev/null 2>&1; then
+    sys_failed=$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | paste -sd' ' || true)
+    usr_failed=$(systemctl --user --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | paste -sd' ' || true)
+    if [[ -n $sys_failed ]]; then
+      bad "failed system unit(s): $sys_failed"
+    else
+      ok "no failed system systemd units"
+    fi
+    if [[ -n $usr_failed ]]; then
+      bad "failed user unit(s): $usr_failed"
+    else
+      ok "no failed user systemd units"
+    fi
+  fi
+
+  if reboot_due; then
+    warn "running kernel/initrd was replaced since boot (reboot needed)"
+  else
+    ok "running kernel matches installed kernel"
+  fi
+fi
+
+echo
+if ((issues)); then
+  printf '\e[31m%d problem(s), %d warning(s).\e[0m\n' "$issues" "$warnings"
+  exit 1
+elif ((warnings)); then
+  printf '\e[33m0 problems, %d warning(s).\e[0m\n' "$warnings"
+else
+  printf '\e[32mAll clear.\e[0m\n'
+fi

@@ -80,7 +80,12 @@ check:
     node --test files/omarchy/.config/omarchy/plugins/eyad.meetplanner/tests/model.test.js || failed=1
     files/tv/tests/parsers.sh || failed=1
     python3 -B -m unittest discover -s files/tv/tests || failed=1
+    python3 -B -m unittest discover -s files/media/tests || failed=1
     exit $failed
+
+# Read-only health check across repo state, ~/.hm-backup files, links, firewall, packages, systemd, and reboot status
+doctor name=host:
+    @scripts/doctor {{name}}
 
 # Run repo-wide Nix, shell, and Python linters (statix, deadnix, shellcheck, ruff)
 lint:
