@@ -55,10 +55,13 @@
     # through WireGuard (modules/nixos/homelab/downloads.nix). No inputs of its own.
     vpn-confinement.url = "github:Maroka-chan/VPN-Confinement";
 
-    # Omarchy's desktop packaged for NixOS. Follows main, which runs ahead of the
-    # release tags; `just update` moves it along with everything else.
+    # Omarchy's desktop packaged for NixOS. The edge branch, for Omarchy 4.6 before
+    # its release: edge runs Omarchy's development branch once nixarchy has built
+    # and booted it. Pinning Omarchy to a release-candidate tag doesn't work, as
+    # edge's NixOS patches are written against its own Omarchy and fail on the tag.
+    # Back to "github:olafkfreund/nixarchy" once 4.6.0 is out.
     nixarchy = {
-      url = "github:olafkfreund/nixarchy";
+      url = "github:olafkfreund/nixarchy/edge";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.nixpkgs-stable.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";

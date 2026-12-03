@@ -72,6 +72,10 @@
   boot.loader.systemd-boot.configurationLimit = 2;
 
   hardware.nvidia-container-toolkit.enable = true;
+  # The CDI generator talks to the running kernel module, so after a driver update it
+  # fails until the reboot (NVML "Driver/library version mismatch"), and the failure
+  # made the whole switch fail. Leave it to the next boot, which a driver needs anyway.
+  systemd.services.nvidia-container-toolkit-cdi-generator.restartIfChanged = false;
   # No global nixpkgs.config.cudaSupport: it only rebuilt Firefox and btop. CUDA is
   # enabled per package instead (ollama-cuda in modules/nixos/ai.nix, btop below).
 

@@ -102,6 +102,15 @@ in
       pull.rebase = true;
       rebase.autoStash = true;
       merge.conflictStyle = "zdiff3"; # conflicts show the common ancestor too
+      # The dotfiles' .gitattributes sends flake.lock here. Every machine moves the
+      # shared lock, so a plain `git pull` (and its autostash) would otherwise leave
+      # conflict markers in it; this keeps whichever lock is newer, and Nix re-locks
+      # any input flake.nix changed on the next build. Git runs drivers from the top
+      # of the worktree, so the path is the dotfiles checkout's own script.
+      merge.flake-lock = {
+        name = "keep the newer flake.lock";
+        driver = "scripts/upgrade --merge-lock %A %B";
+      };
       diff.colorMoved = "default";
       apply.whitespace = "fix";
       help.autocorrect = "prompt";

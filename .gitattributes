@@ -1,4 +1,4 @@
-# Used by scripts/upgrade (via `-c merge.flake-lock.driver=...`) so `just upgrade`
-# automatically keeps the newer flake.lock when both sides updated inputs. Outside
-# `just upgrade`, git falls back to its normal merge driver when unset.
+# Every machine moves the shared flake.lock, so a pull would keep stopping on it.
+# Home Manager's git config (modules/home/dev.nix) defines this driver: it keeps the
+# newer lock, and Nix re-locks any input flake.nix changed on the next build.
 flake.lock merge=flake-lock

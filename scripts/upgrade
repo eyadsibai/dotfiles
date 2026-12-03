@@ -42,9 +42,11 @@ lock_newer() {
   ' >/dev/null
 }
 
-# One-shot git merge driver invoked by `git pull` below (via .gitattributes): keeps
-# whichever side (%A or %B) has the newer flake.lock, and exits non-zero on invalid
-# JSON so git falls back to a normal conflict instead of overwriting it.
+# The git merge driver for flake.lock (.gitattributes; git config sets it up in
+# modules/home/dev.nix, and the pull below passes it too, for a machine not yet
+# switched to that config): keeps whichever side (%A or %B) has the newer flake.lock,
+# and exits non-zero on invalid JSON so git falls back to a normal conflict instead
+# of overwriting it.
 if [[ ${1:-} == --merge-lock ]]; then
   lock_newer "$2" "$3"
   rc=$?
@@ -111,7 +113,7 @@ if [[ -z ${UPGRADE_PULLED:-} ]] && upstream=$(git rev-parse --abbrev-ref '@{upst
       # stash: uncommitted work stays where it is (a stash can't hold a file added
       # with `git add -N`), and a file both sides changed makes git refuse rather
       # than leave conflict markers in a config that's linked live into ~. With
-      # commits of its own it's a plain `git pull`, with a one-shot merge driver so
+      # commits of its own it's a plain `git pull`, with the merge driver so
       # flake.lock conflicts always keep the newer lock.
       if [[ -z $(git rev-list -1 "$upstream..HEAD") ]]; then
         git merge --ff-only "$upstream"
