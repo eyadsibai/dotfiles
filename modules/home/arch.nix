@@ -136,6 +136,56 @@ in
   # changed. Without the hook, link the plain config so STARSHIP_CONFIG never dangles.
   # The hook is written for a login shell's PATH (its Zen step needs awk), and
   # activation has only Nix's own tools there, so /usr/bin goes first.
+  # Two apps under one name in the launcher: Omarchy's terminal launcher for a coding
+  # agent, and the desktop app of the same name (the editor formerly called Cursor
+  # ships as "Grok Build"). Each gets a copy in ~/.local/share/applications, which
+  # wins over the shipped one, rebuilt from it on every switch so the package's own
+  # command and icon stay current and only the name differs. An agent launcher is
+  # renamed only where Omarchy installed one; it leaves an agent launcher alone once
+  # it isn't its own copy word for word. A copy whose app is gone is removed again;
+  # X-Dotfiles-Renamed marks the copies that are this step's.
+  #
+  # cursor-bin 3.33 points its launcher (and /usr/bin/grok-build) at a grokbuild
+  # binary it doesn't ship, so while that path is missing the copy runs the editor
+  # from the one it does: /usr/share/cursor/cursor. A fixed package takes over again
+  # by itself, since the substitution only happens while the shipped path is missing.
+  home.activation.launcherNames = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    apps=$HOME/.local/share/applications
+    omarchy=''${OMARCHY_PATH:-/usr/share/omarchy}
+    # rename_launcher SOURCE NAME APP [installed-only] [MISSING-PATH WORKING-PATH]
+    rename_launcher() {
+      local src=$1 name=$2 app=$3 only_installed=''${4:-} missing=''${5:-} working=''${6:-}
+      local dest=$apps/''${src##*/}
+      if [[ ! -f $src || ! -x $app ]] ||
+        { [[ $only_installed == installed-only ]] && [[ ! -f $dest ]]; }; then
+        if [[ -f $dest ]] && grep -q '^X-Dotfiles-Renamed=true$' "$dest"; then
+          run rm -f "$dest"
+        fi
+        return 0
+      fi
+      if [[ -n $missing && ( -e $missing || ! -x $working ) ]]; then
+        missing="" working=""
+      fi
+      local renamed
+      renamed=$(awk -v name="$name" -v missing="$missing" -v working="$working" '
+        /^\[/ { main = ($0 == "[Desktop Entry]"); print; if (main) print "X-Dotfiles-Renamed=true"; next }
+        main && /^Name\[/ { next }
+        main && /^Name=/ && !done { print "Name=" name; done = 1; next }
+        missing != "" && /^Exec=/ { sub("^Exec=" missing, "Exec=" working) }
+        { print }
+      ' "$src")
+      if [[ ! -f $dest ]] || [[ $(cat "$dest") != "$renamed" ]]; then
+        run mkdir -p "$apps"
+        if [[ -z ''${DRY_RUN:-} ]]; then printf '%s\n' "$renamed" >"$dest"; fi
+      fi
+    }
+    rename_launcher /usr/share/applications/cursor.desktop "Grok Build Editor" /usr/share/cursor/cursor \
+      "" /usr/share/cursor/grokbuild /usr/share/cursor/cursor
+    rename_launcher "$omarchy/default/applications/omarchy-agent-grok.desktop" "Grok Build CLI" /usr/bin/grok installed-only
+    rename_launcher /usr/share/applications/amp-desktop.desktop "Amp Desktop" /opt/amp/amp-desktop
+    rename_launcher "$omarchy/default/applications/omarchy-agent-amp.desktop" "Amp CLI" /usr/bin/amp installed-only
+  '';
+
   home.activation.themedStarship = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
     hook="$HOME/.config/omarchy/hooks/theme-set.d/60-omarchy-theme-apps.sh"
     if [ -x "$hook" ]; then
