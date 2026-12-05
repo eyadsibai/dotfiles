@@ -3,22 +3,27 @@
 # shell.json: the shell rewrites them whole, so a line merge of Omarchy's change
 # conflicts on every reordered key and every widget added next to one of mine.
 #
-#   json-merge3 MINE BASE THEIRS
+#   json-merge3 [--theirs] MINE BASE THEIRS
 #
 # Applies the change from BASE to THEIRS (Omarchy's) to MINE, in place:
 # - a value I left as it was in BASE takes THEIRS
-# - a value only I changed, or that we both changed, stays mine (each one named on
-#   stderr when we both did)
+# - a value only I changed stays mine; one we both changed stays mine too, or takes
+#   THEIRS with --theirs (each one named on stderr)
 # - lists of objects with unique "id"s (bar widgets) merge item by item: an item
 #   Omarchy added goes in after the item it follows in THEIRS, one it dropped goes
 #   only if mine was still its default
 # Exits 1, leaving MINE alone, when any of the three isn't valid JSON.
 set -euo pipefail
 
-[[ $# == 3 ]] || { echo "usage: json-merge3 MINE BASE THEIRS" >&2; exit 2; }
+theirs_wins=false
+if [[ ${1:-} == --theirs ]]; then
+  theirs_wins=true
+  shift
+fi
+[[ $# == 3 ]] || { echo "usage: json-merge3 [--theirs] MINE BASE THEIRS" >&2; exit 2; }
 mine=$1 base=$2 theirs=$3
 
-merged=$(jq -n --indent 2 --slurpfile o "$mine" --slurpfile b "$base" --slurpfile t "$theirs" '
+merged=$(jq -n --indent 2 --argjson theirs_wins "$theirs_wins" --slurpfile o "$mine" --slurpfile b "$base" --slurpfile t "$theirs" '
   {"\u0000missing": true} as $none
 
   # Object lists keyed by id, when every item has a distinct string id
@@ -30,7 +35,7 @@ merged=$(jq -n --indent 2 --slurpfile o "$mine" --slurpfile b "$base" --slurpfil
     def m($b; $o; $t; $path):
       if $o == $b then [$t, []]
       elif $t == $b or $o == $t then [$o, []]
-      elif $o == $none or $t == $none then [$o, [$path]]
+      elif $o == $none or $t == $none then [(if $theirs_wins then $t else $o end), [$path]]
       elif ($o | type) == "object" and ($t | type) == "object" and ($b == $none or ($b | type) == "object") then
         (if $b == $none then {} else $b end) as $bo
         | reduce (($o | keys_unsorted) + (($t | keys_unsorted) - ($o | keys_unsorted)))[] as $k ([{}, []];
@@ -75,11 +80,11 @@ merged=$(jq -n --indent 2 --slurpfile o "$mine" --slurpfile b "$base" --slurpfil
                 | [.[0][0:$at] + [$new] + .[0][$at:], .[1]]
               end)
           end
-      else [$o, [$path]]
+      else [(if $theirs_wins then $t else $o end), [$path]]
       end;
 
   m($b[0]; $o[0]; $t[0]; "") as [$v, $c]
-  | ($c | map("both changed " + (if . == "" then "." else . end) + ": kept mine") | join("\n") | if . != "" then (. + "\n" | stderr) else . end)
+  | ($c | map("both changed " + (if . == "" then "." else . end) + (if $theirs_wins then ": took theirs" else ": kept mine" end)) | join("\n") | if . != "" then (. + "\n" | stderr) else . end)
   | $v
 ') || exit 1
 

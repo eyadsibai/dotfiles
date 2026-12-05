@@ -152,10 +152,11 @@ Omarchy updates can't silently overwrite it or leave it behind:
   machine keeps the rest of Omarchy's defaults as it last saw them: the templates I don't
   override, and Omarchy's own `default/` tree that Hyprland and bash source. After
   `omarchy update` the post-update hook says how many changed, and `just omarchy-check
-  --diff` shows them. `just omarchy-review` (a step of `just upgrade`) goes through them
-  one at a time: Omarchy's diff, then merge it into my version (3-way, so only Omarchy's
-  change is applied, conflicts marked), keep mine, or decide later, which brings it up
-  again next time. It refuses to run on a machine with an older Omarchy than the recorded
+  --diff` shows them. `just omarchy-review` (a step of `just upgrade`) takes them all
+  into my versions without asking: 3-way, so only Omarchy's change is applied (JSON by
+  structure); where we both changed the same lines Omarchy's side wins, and my file as it
+  was is kept under `~/.local/state/dotfiles/omarchy-defaults/mine/` (git has the repo's).
+  New templates are copied where I have none. It refuses to run on a machine with an older Omarchy than the recorded
   one.
 - A file Omarchy replaces instead of writing through loses its link. The bar's
   `shell.json` does on every change in Settings, so a user path unit copies it back into
@@ -391,7 +392,7 @@ day needs:
 | `just home-preview` / `home-backup` | Arch and spark: list every file in `~` a switch would replace or add, with diffs / and archive the existing ones first |
 | `just host-system [--check]` | Arch and spark: install root-owned files (`nix.conf`, Spotify hook) and missing firewall rules (`just switch` runs it) |
 | `just arch-save` | Arch: rewrite `arch/<host>.packages` from what's installed beyond `arch/common.packages`, after installing or removing something by hand (`just upgrade` offers it when the two differ) |
-| `just omarchy-check [--diff]` / `omarchy-review` | list every Omarchy default that changed since I last went through them (with the diffs) / go through them, merging in the ones I want |
+| `just omarchy-check [--diff]` / `omarchy-review` | list every Omarchy default that changed since I last went through them (with the diffs) / take them all into mine |
 | `just omarchy-links` / `omarchy-adopt` | Arch: list linked files an Omarchy update detached / copy them into the repo and relink them |
 | `just omarchy-diff [paths]` | diff my setup against stock Omarchy |
 

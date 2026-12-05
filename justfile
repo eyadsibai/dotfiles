@@ -186,7 +186,7 @@ omarchy-links:
 omarchy-adopt:
     @scripts/omarchy-links adopt
 
-# Go through those changes one at a time: Omarchy's diff, then merge it into mine (3-way), keep mine, or decide later
+# Take those changes into mine without asking (3-way; where both changed the same lines Omarchy's side wins, mine kept aside)
 [group('omarchy')]
 omarchy-review:
     @scripts/omarchy-defaults review

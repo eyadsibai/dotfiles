@@ -17,9 +17,11 @@
 # history/<version>.diff beside it.
 #
 #   check [--diff]  list what changed, with the diffs if asked; nothing is decided
-#   review          one change at a time: Omarchy's diff, then merge it into mine
-#                   (3-way, so only Omarchy's change is applied), keep mine, or decide
-#                   later. What's left for later comes up again at the next review.
+#   review          take every change into mine, asking nothing: 3-way, so only
+#                   Omarchy's change is applied (JSON by structure); where we both
+#                   changed the same lines Omarchy's side wins, and mine as it was is
+#                   kept under the state directory's mine/<version>/. New templates
+#                   are copied where I have none; Omarchy's own (default/) are recorded.
 #   init            only record what has no record yet, as it is now: this machine's
 #                   copy, and the default under a file newly added to files/. `just
 #                   upgrade` runs it before the update, so the update's changes show.
@@ -194,6 +196,14 @@ record() {
   if [[ $base == omarchy-defaults/* ]]; then repo_changed=true; fi
 }
 
+# True when every file given is a JSON document (jq accepts an empty file, so those
+# are ruled out first; .jsonc with comments fails here and is merged by line)
+is_json() {
+  local f
+  for f; do [[ -s $f ]] || return 1; done
+  jq empty -- "$@" 2>/dev/null
+}
+
 repo_changed=false
 pending=()
 while IFS= read -r k; do
@@ -229,27 +239,26 @@ if ((${#pending[@]} == 0)); then
   exit 0
 fi
 
-echo "Omarchy $version changed ${#pending[@]} default(s) since you last went through them."
-for tree in config default; do
-  heading=true
-  for k in "${pending[@]}"; do
-    [[ $k == "$tree"/* ]] || continue
-    if $heading; then
-      heading=false
-      echo
-      if [[ $tree == config ]]; then
-        echo "Templates (config/): yours stays as it is until you take the change"
-      else
-        echo "Omarchy's own (default/): already in effect wherever your config sources them"
-      fi
-    fi
-    look "$k"
-    line=$(printf '  %-8s %-46s %-9s %s' "$status" "${key#*/}" "$(size)" "$where")
-    echo "${line%"${line##*[! ]}"}"
-  done
-done
-
 if [[ $mode == check ]]; then
+  echo "Omarchy $version changed ${#pending[@]} default(s) since you last went through them."
+  for tree in config default; do
+    heading=true
+    for k in "${pending[@]}"; do
+      [[ $k == "$tree"/* ]] || continue
+      if $heading; then
+        heading=false
+        echo
+        if [[ $tree == config ]]; then
+          echo "Templates (config/): yours stays as it is until you take the change"
+        else
+          echo "Omarchy's own (default/): already in effect wherever your config sources them"
+        fi
+      fi
+      look "$k"
+      line=$(printf '  %-8s %-46s %-9s %s' "$status" "${key#*/}" "$(size)" "$where")
+      echo "${line%"${line##*[! ]}"}"
+    done
+  done
   echo
   if [[ ${2:-} == --diff ]]; then
     for k in "${pending[@]}"; do
@@ -258,23 +267,25 @@ if [[ $mode == check ]]; then
       echo
     done | show
   else
-    echo "\`just omarchy-check --diff\` shows the diffs; \`just omarchy-review\` goes through them."
+    echo "\`just omarchy-check --diff\` shows the diffs; \`just omarchy-review\` merges them into yours."
   fi
   exit 0
 fi
 
-# From here on: review. A prompt that is closed (Esc, Ctrl-C, no terminal) ends it,
-# and everything not yet dealt with stays for the next one.
-choose() { gum choose --header "$1" "${@:2}"; }
+# From here on: review, which asks nothing. Every change is taken into mine the way
+# a careful hand merge would: 3-way, so only what Omarchy changed is applied and
+# everything else of mine stays. Where we both changed the same lines Omarchy's side
+# wins, and my file as it was is kept under $state/mine/<version>/ (a file in the
+# repo needs no copy: git has it). No file is ever left with conflict markers.
+took=0 recorded=0
+saved=()
 
-took=0 kept=0 stopped=false
-conflicted=()
-
-# Settles the conflicts in a merged file that need no judgment, and leaves the rest
-# marked. Two kinds: Omarchy only rewrote comments there (its example text), so mine
-# stays; or there was nothing there before and both sides added lines, so mine comes
-# first and Omarchy's follows. Prints how many it settled.
-settle() {
+# Resolves the conflicts git merge-file left in a merged file. Two kinds need no
+# judgment and keep what's mine: Omarchy only rewrote comments there (its example
+# text); or there was nothing there before and both sides added lines, so mine comes
+# first and Omarchy's follows. Every other one takes Omarchy's side. Prints how many
+# were taken from Omarchy.
+resolve() {
   local file=$1 comment
   case $file in
     *.lua) comment='--' ;;
@@ -282,27 +293,21 @@ settle() {
     *) comment='[#;]' ;;
   esac
   awk -v comment="^[ \t]*($comment|$)" '
-    function flush(   i, keep_mine, both, only_comments) {
+    function flush(   i, both, only_comments) {
       only_comments = 1
       for (i = 1; i <= nb; i++) if (b[i] !~ comment) only_comments = 0
       for (i = 1; i <= nt; i++) if (t[i] !~ comment) only_comments = 0
       both = (nb == 0)
       if (only_comments || both) {
-        settled++
         for (i = 1; i <= no; i++) out[++n] = o[i]
         if (both && !only_comments) for (i = 1; i <= nt; i++) out[++n] = t[i]
       } else {
-        out[++n] = start
-        for (i = 1; i <= no; i++) out[++n] = o[i]
-        out[++n] = mid
-        for (i = 1; i <= nb; i++) out[++n] = b[i]
-        out[++n] = "======="
+        taken++
         for (i = 1; i <= nt; i++) out[++n] = t[i]
-        out[++n] = $0
       }
     }
-    /^<<<<<<< / && part == "" { part = "o"; start = $0; no = nb = nt = 0; next }
-    /^\|\|\|\|\|\|\| / && part == "o" { part = "b"; mid = $0; next }
+    /^<<<<<<< / && part == "" { part = "o"; no = nb = nt = 0; next }
+    /^\|\|\|\|\|\|\| / && part == "o" { part = "b"; next }
     /^=======$/ && part == "b" { part = "t"; next }
     /^>>>>>>> / && part == "t" { flush(); part = ""; next }
     part == "o" { o[++no] = $0; next }
@@ -311,140 +316,134 @@ settle() {
     { out[++n] = $0 }
     END {
       for (i = 1; i <= n; i++) print out[i] > FILENAME
-      print settled + 0
+      print taken + 0
     }
   ' "$file"
 }
 
+# True when a file of mine already holds Omarchy's change: every line it added is
+# there and every line it removed is gone. A migration often makes the same edit
+# before the review gets to it (4.6.0's folio FileChooser line in the portals
+# config), and a line merge would then add it a second time somewhere else. Blank
+# lines prove nothing either way; a change of nothing but those isn't taken as held.
+already_has() {
+  local line text held=false
+  while IFS= read -r line; do
+    text=${line:1}
+    [[ $text == *[![:space:]]* ]] || continue
+    if [[ $line == +* ]]; then
+      grep -Fxq -- "$text" "$1" || return 1
+    else
+      grep -Fxq -- "$text" "$1" && return 1
+    fi
+    held=true
+  done < <(diff --unchanged-line-format= --old-line-format='-%L' --new-line-format='+%L' -- "$base" "$new" || true)
+  $held
+}
+
 # Applies Omarchy's change to one file of mine
 merge_into() {
-  local settled
+  local before taken notes
   if cmp -s -- "$1" "$base"; then
     # Still the old default word for word, so the new one simply takes its place
     cat -- "$new" >"$1"
     echo "updated   $1"
-  elif [[ $1 == *.json ]] && scripts/json-merge3 "$1" "$base" "$new"; then
-    # By structure: the bar rewrites shell.json whole, so lines mean little there
-    echo "merged    $1"
-  elif git merge-file --diff3 -L "$1" -L "omarchy before" -L "omarchy $version" "$1" "$base" "$new"; then
-    echo "merged    $1"
-  else
-    settled=$(settle "$1")
-    if ! grep -q '^<<<<<<< ' -- "$1"; then
-      echo "merged    $1  ($settled overlap(s) settled: comments only, or both added lines)"
-    else
-      echo "CONFLICT  $1  (look for <<<<<<< markers; $settled other overlap(s) settled)"
-      conflicted+=("$1")
-    fi
+    return
   fi
+  before=$(mktemp)
+  cp -- "$1" "$before"
+  taken=0
+  if is_json "$1" "$base" "$new" && notes=$(scripts/json-merge3 --theirs "$1" "$base" "$new" 2>&1); then
+    # By structure: the bar rewrites shell.json whole, so lines mean little there.
+    # Told by content, not name: Chromium's Default/Preferences is JSON on one line,
+    # where a line merge can only conflict.
+    [[ -z $notes ]] || taken=$(grep -c . <<<"$notes")
+  elif already_has "$1"; then
+    rm -f -- "$before"
+    echo "has it    $1  (Omarchy's change was already in it)"
+    return
+  elif ! git merge-file --diff3 -L "$1" -L "omarchy before" -L "omarchy $version" "$1" "$base" "$new"; then
+    taken=$(resolve "$1")
+  fi
+  if ((taken == 0)); then
+    echo "merged    $1"
+  elif [[ $1 == files/* ]]; then
+    echo "merged    $1  ($taken overlap(s) took Omarchy's side; git diff shows what of yours went)"
+  else
+    local copy=$state/mine/$version/${1#"$config"/}
+    install -D -m 644 "$before" "$copy"
+    saved+=("$copy")
+    echo "merged    $1  ($taken overlap(s) took Omarchy's side; yours before: $copy)"
+  fi
+  rm -f -- "$before"
 }
 
+own_new=0 own_changed=0 own_removed=0
 for k in "${pending[@]}"; do
-  [[ $k == config/* ]] || continue
-  $stopped && break
   look "$k"
   rel=${key#*/}
-  printf '\n\e[1m%s\e[0m  %s, %s\n' "$rel" "$status" "$where"
-  upstream_diff | show
-
-  options=()
-  if [[ $status == changed ]] && ((${#targets[@]})); then
-    options+=("Merge Omarchy's change into mine")
+  if [[ $key == default/* ]]; then
+    # Omarchy's own: in effect already wherever my config sources it
+    case $status in
+      new) own_new=$((own_new + 1)) ;;
+      removed) own_removed=$((own_removed + 1)) ;;
+      *) own_changed=$((own_changed + 1)) ;;
+    esac
+    record
+    recorded=$((recorded + 1))
+    continue
   fi
-  if [[ $status != removed ]]; then
-    if ((${#mine[@]})); then
-      options+=("Compare mine with the new default")
-    else
-      options+=("Copy it to ~/.config")
-    fi
-  fi
-  if ((${#mine[@]})); then options+=("Keep mine as it is"); else options+=("Seen, leave it out"); fi
-  options+=("Decide later")
-
-  while true; do
-    if ! answer=$(choose "$rel" "${options[@]}"); then
-      stopped=true
-      break
-    fi
-    case $answer in
-      Merge*)
-        for f in "${targets[@]}"; do merge_into "$f"; done
-        record
-        took=$((took + 1))
-        break
-        ;;
-      Copy*)
+  case $status in
+    new)
+      # Where a fresh install would put it: copied when I have none. When I have one
+      # already, mine stays, gaining only the keys of Omarchy's I lack if both are
+      # JSON; any other format is left alone, since appended lines could set a key
+      # twice and break it.
+      if ((${#mine[@]} == 0)); then
         install -D -m 644 "$new" "$config/$rel"
-        echo "copied    ~/.config/$rel"
-        record
+        echo "copied    ~/.config/$rel  (new in $version)"
         took=$((took + 1))
-        break
-        ;;
-      Compare*)
-        for f in "${mine[@]}"; do
-          diff -u --label "omarchy $version: $rel" --label "mine: $f" -- "$new" "$f" || true
-        done | show
-        ;;
-      Keep* | Seen*)
-        record
-        kept=$((kept + 1))
-        break
-        ;;
-      *) break ;;
-    esac
-  done
+      elif [[ -L ${mine[0]} ]]; then
+        echo "seen      $rel  (new in $version; $where, so it's left alone)"
+      elif cmp -s -- "${mine[0]}" "$new"; then
+        echo "seen      $rel  (new in $version; yours is the same)"
+      elif empty=$(mktemp) && echo '{}' >"$empty" && is_json "${mine[0]}" "$new" &&
+        scripts/json-merge3 "${mine[0]}" "$empty" "$new" 2>/dev/null; then
+        echo "merged    ${mine[0]}  (new in $version: Omarchy's keys added, yours kept)"
+        took=$((took + 1))
+      else
+        echo "kept      ${mine[0]}  (new in $version, yours was there first; Omarchy's is $new)"
+      fi
+      rm -f -- "${empty:-}"
+      empty=
+      ;;
+    changed)
+      if ((${#targets[@]})); then
+        for f in "${targets[@]}"; do merge_into "$f"; done
+        took=$((took + 1))
+      else
+        echo "seen      $rel  (changed; $where)"
+      fi
+      ;;
+    removed)
+      if ((${#mine[@]})); then
+        echo "seen      $rel  (Omarchy dropped it; yours stays)"
+      fi
+      ;;
+  esac
+  record
+  recorded=$((recorded + 1))
 done
-
-own=()
-for k in "${pending[@]}"; do
-  if [[ $k == default/* ]]; then own+=("$k"); fi
-done
-if ((${#own[@]})) && ! $stopped; then
-  printf '\n\e[1m%s\e[0m\n' "Omarchy's own defaults: ${#own[@]} changed"
-  echo "Nothing to merge: what your config sources from default/ is already in effect."
-  echo "To opt out of one of these, override it in your own config."
-  while true; do
-    if ! answer=$(choose "Omarchy's own defaults (${#own[@]})" "Show the diffs" "Seen" "Decide later"); then
-      stopped=true
-      break
-    fi
-    case $answer in
-      Show*)
-        for k in "${own[@]}"; do
-          look "$k"
-          upstream_diff
-          echo
-        done | show
-        ;;
-      Seen)
-        for k in "${own[@]}"; do
-          look "$k"
-          record
-        done
-        kept=$((kept + ${#own[@]}))
-        break
-        ;;
-      *) break ;;
-    esac
-  done
+if ((own_new + own_changed + own_removed)); then
+  echo "seen      Omarchy's own (default/): $own_changed changed, $own_new new, $own_removed removed; in effect already"
 fi
 
 finish
 
-# $EDITOR can carry arguments: Omarchy sets it to "omarchy-launch-editor --inline"
-read -ra editor <<<"${EDITOR:-nvim}"
-while ((${#conflicted[@]})); do
-  gum confirm "Open the ${#conflicted[@]} conflicted file(s) in ${editor[0]}?" || break
-  "${editor[@]}" "${conflicted[@]}" || break
-  mapfile -t conflicted < <(grep -l '^<<<<<<< ' -- "${conflicted[@]}" || true)
-done
-
 echo
-echo "Took $took, kept $kept as they were, left $((${#pending[@]} - took - kept)) for later."
-if ((${#conflicted[@]})); then
-  echo "Still conflicted: ${conflicted[*]}"
-  echo "Hyprland and the bar won't read a file with markers: resolve these before the next login."
-  exit 1
+echo "Omarchy $version: $recorded default(s) dealt with, $took taken into yours."
+if ((${#saved[@]})); then
+  echo "Where Omarchy's side won, your files as they were are under $state/mine/$version/."
 fi
 if $repo_changed; then
   echo "The repo changed: look over git diff, then commit."

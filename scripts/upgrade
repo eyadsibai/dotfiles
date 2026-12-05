@@ -11,9 +11,9 @@
 #   system    Arch: omarchy update (pacman, the AUR, Omarchy itself and its migrations)
 #             Ubuntu: apt-get update && upgrade
 #   links     Arch: adopt files a migration detached, mark migrations reviewed
-#   defaults  Arch: each default the update changed, as a diff, to merge in or leave;
-#             overlaps that need no judgment settle themselves, and the run stops
-#             here while any conflict markers are left
+#   defaults  Arch: every default the update changed, taken into mine without asking
+#             (where both changed the same lines, Omarchy's side wins and mine is kept
+#             aside); the run stops here if any file still has conflict markers
 #   retired   Arch: packages that Omarchy release stopped installing (apps it replaced):
 #             uninstall them, or keep them listed
 #   inputs    nix flake update: nixpkgs, Home Manager, nixarchy and the rest
@@ -365,9 +365,8 @@ if $arch; then
     ask "Adopt them (copy into the repo, relink, mark migrations reviewed)?" && scripts/omarchy-links adopt
   fi
 
-  # 6. Every default the update changed, overridden here or not: its diff, then the
-  # choice to merge it into mine, keep mine, or leave it for the next run. Conflicts
-  # are opened and reported there.
+  # 6. Every default the update changed, overridden here or not, taken into mine
+  # without asking (scripts/omarchy-defaults says how conflicts go)
   step "Omarchy's defaults"
   scripts/omarchy-defaults review
   # Files under files/ are linked live into ~, and the rest of the merges land in
