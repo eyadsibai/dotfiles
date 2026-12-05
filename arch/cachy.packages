@@ -75,6 +75,7 @@ firedragon-bin
 flatpak
 fsarchiver
 ghostty-terminfo
+git-cliff
 git-filter-repo
 gitui
 glances
@@ -96,6 +97,7 @@ harper
 haskell-rope-utf16-splay
 haveged
 hdparm
+herdr
 hwdetect
 hwinfo
 hyprmoncfg
@@ -266,3 +268,4 @@ zathura-cb
 zathura-djvu
 zathura-pdf-mupdf
 zathura-ps
+zoetrope-bin
