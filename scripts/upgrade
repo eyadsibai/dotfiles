@@ -355,9 +355,10 @@ if $arch; then
   # are opened and reported there.
   step "Omarchy's defaults"
   scripts/omarchy-defaults review
-  # Files under files/ are linked live into ~: one left with markers breaks Hyprland
-  # or the bar at the next reload, and would go into the commit below as it is
-  while marked=$(git grep -lE '^(<<<<<<<|>>>>>>>) ' -- files omarchy-defaults); do
+  # Files under files/ are linked live into ~, and the rest of the merges land in
+  # ~/.config itself: one left with markers breaks Hyprland, the bar or the file
+  # dialogs at the next reload, and a repo one would go into the commit below as it is
+  while ! marked=$(scripts/omarchy-defaults marked); do
     echo "Still marked as conflicts:"
     while IFS= read -r marked_file; do echo "  $marked_file"; done <<<"$marked"
     read -ra editor <<<"${EDITOR:-nvim}"

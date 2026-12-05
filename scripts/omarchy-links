@@ -72,7 +72,7 @@ if [[ $mode == guard ]]; then
   ((problems)) && { echo "Run \`just omarchy-adopt\` first, or this switch reverts those files."; exit 1; }
   # A merge of Omarchy's defaults left unfinished: switching would link the markers
   # into ~, where Hyprland and the bar can't parse them
-  if marked=$(git grep -lE '^(<<<<<<<|>>>>>>>) ' -- files omarchy-defaults); then
+  if ! marked=$(scripts/omarchy-defaults marked); then
     echo "Merge conflict markers are still in:"
     while IFS= read -r marked_file; do echo "  $marked_file"; done <<<"$marked"
     echo "Resolve them in an editor first, then switch."

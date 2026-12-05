@@ -23,14 +23,37 @@
 #   init            only record what has no record yet, as it is now: this machine's
 #                   copy, and the default under a file newly added to files/. `just
 #                   upgrade` runs it before the update, so the update's changes show.
+#   marked          list every file a merge could have left conflict markers in, that
+#                   has them: the repo's files/ and omarchy-defaults/, and the plain
+#                   files in ~/.config that stand for an Omarchy template. Exits 1 when
+#                   there are any (`just switch` and `just upgrade` stop on it).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 mode=${1:-check}
 case $mode in
   check | review | init) ;;
+  marked)
+    # Before the setup below, which needs omarchy-version and writes state: this
+    # only reads, and runs before every switch
+    found=$(
+      git grep -lE '^(<<<<<<<|>>>>>>>) ' -- files omarchy-defaults || true
+      if [[ -d ${OMARCHY_PATH:-/usr/share/omarchy}/config ]]; then
+        (cd "${OMARCHY_PATH:-/usr/share/omarchy}/config" && find . -type f -printf '%P\n') |
+          while IFS= read -r rel; do
+            live=${XDG_CONFIG_HOME:-$HOME/.config}/$rel
+            if [[ -f $live && ! -L $live ]] && grep -qE '^(<<<<<<<|>>>>>>>) ' -- "$live"; then
+              echo "$live"
+            fi
+          done
+      fi
+    )
+    [[ -z $found ]] && exit 0
+    echo "$found"
+    exit 1
+    ;;
   *)
-    echo "usage: omarchy-defaults [check [--diff] | review | init]" >&2
+    echo "usage: omarchy-defaults [check [--diff] | review | init | marked]" >&2
     exit 2
     ;;
 esac
