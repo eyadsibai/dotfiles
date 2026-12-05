@@ -1,6 +1,14 @@
 {
   "bar": {
+<<<<<<< files/host-vector/.config/omarchy/shell.json
     "background": "opaque",
+||||||| omarchy before
+    "position": "top",
+    "background": "opaque",
+=======
+    "position": "top",
+    "background": "none",
+>>>>>>> omarchy 4.6.0-1
     "layout": {
       "center": [
         {
@@ -74,6 +82,7 @@
           "id": "omarchy.tray"
         },
         {
+<<<<<<< files/host-vector/.config/omarchy/shell.json
           "id": "37signals.hey"
         },
         {
@@ -87,6 +96,10 @@
         },
         {
           "id": "omarchy.dropbox"
+||||||| omarchy before
+=======
+          "id": "omarchy.camera"
+>>>>>>> omarchy 4.6.0-1
         },
         {
           "id": "omarchy.keyboard-layout"
@@ -110,6 +123,7 @@
           "id": "omarchy.bluetooth"
         },
         {
+<<<<<<< files/host-vector/.config/omarchy/shell.json
           "id": "omarchy.tailscale"
         },
         {
@@ -117,9 +131,26 @@
         },
         {
           "id": "omarchy.network"
+||||||| omarchy before
+          "id": "omarchy.network"
+=======
+          "id": "omarchy.mv7plus"
+>>>>>>> omarchy 4.6.0-1
         },
         {
+          "id": "omarchy.mv7plus"
+        },
+        {
+<<<<<<< files/host-vector/.config/omarchy/shell.json
           "id": "omarchy.audio"
+||||||| omarchy before
+          "id": "omarchy.monitor"
+=======
+          "id": "omarchy.network"
+        },
+        {
+          "id": "omarchy.monitor"
+>>>>>>> omarchy 4.6.0-1
         },
         {
           "id": "crmne.hyprmoncfg"
@@ -133,8 +164,34 @@
     "omarchy.dock"
   ],
   "dock": {
+<<<<<<< files/host-vector/.config/omarchy/shell.json
     "autohide": true,
     "position": "bottom"
+||||||| omarchy before
+    "position": "bottom",
+    "pinned": [
+      "org.gnome.Nautilus",
+      "chromium",
+      "foot",
+      "omacalc",
+      "omawrite",
+      "X",
+      "YouTube"
+    ]
+=======
+    "position": "bottom",
+    "background": "auto",
+    "pinned": [
+      "folio",
+      "omarchy-browser",
+      "omarchy-terminal",
+      "omarchy-agent",
+      "omacalc",
+      "omawrite",
+      "cliamp",
+      "Game Vibes"
+    ]
+>>>>>>> omarchy 4.6.0-1
   },
   "idle": {
     "lock": 300,

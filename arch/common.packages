@@ -3,13 +3,16 @@
 1password-cli
 7zip
 android-tools
+antigravity-cli
 aria2
 aws-cli-v2
 azure-cli
+base
 basecamp-cli
 beads-bin
 bitwarden-cli
 brave-origin-bin
+btrfs-progs
 caddy
 carapace-bin
 clang
@@ -44,7 +47,6 @@ micro
 microsoft-edge-stable-bin
 mkinitcpio
 mpv-uosc
-nautilus-dropbox
 ncdu
 neovim
 newsboat
