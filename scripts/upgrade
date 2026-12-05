@@ -4,7 +4,7 @@
 # machine has no use for are skipped, so on NixOS and macOS it comes down to inputs,
 # switch, commit, push.
 #
-#   pull      git pull, when the remote has commits this checkout doesn't
+#   pull      git pull --rebase, when the remote has commits this checkout doesn't
 #   repos     the standalone repos linked into ~ (scripts/repos), where cloned: pull the
 #             ones behind their upstream, push the ones ahead so the lock can pin them
 #   mirrors   Arch: put Omarchy's mirror back first if it's gone (else packages run ahead)
@@ -34,6 +34,11 @@
 # commit named after the update. What the pull brought is the other machines' work,
 # already committed, and stays out of them too.
 set -uo pipefail
+# The merge driver's paths (below) are relative to wherever git runs it: made absolute
+# before the cd, so it works from any worktree
+if [[ ${1:-} == --merge-lock && $# -ge 3 ]]; then
+  set -- "$1" "$(realpath -s -- "$2")" "$(realpath -s -- "$3")"
+fi
 cd "$(dirname "$0")/.." || exit
 
 # True when $2's flake.lock has newer input timestamps than $1's (returns 1 if
@@ -117,12 +122,22 @@ if [[ -z ${UPGRADE_PULLED:-} ]] && upstream=$(git rev-parse --abbrev-ref '@{upst
       # stash: uncommitted work stays where it is (a stash can't hold a file added
       # with `git add -N`), and a file both sides changed makes git refuse rather
       # than leave conflict markers in a config that's linked live into ~. With
-      # commits of its own it's a plain `git pull`, with the merge driver so
-      # flake.lock conflicts always keep the newer lock.
+      # commits of its own it rebases them onto what came in (never a merge commit),
+      # said outright rather than left to pull.rebase, which a machine not yet
+      # switched to modules/home/dev.nix lacks; the merge driver applies during the
+      # rebase too, so flake.lock conflicts always keep the newer lock.
       if [[ -z $(git rev-list -1 "$upstream..HEAD") ]]; then
         git merge --ff-only "$upstream"
       else
-        git -c "merge.flake-lock.driver=./scripts/upgrade --merge-lock %A %B" pull
+        # --autostash can't hold a file added with `git add -N`, and refuses the whole
+        # pull over one: such files go back to plain untracked for the rebase (they're
+        # left exactly as they are) and are marked again after it
+        mapfile -d '' -t intent < <(git status --porcelain -z --no-renames | sed -z -n 's/^ A //p')
+        ((${#intent[@]})) && git reset -q -- "${intent[@]}"
+        git -c "merge.flake-lock.driver=./scripts/upgrade --merge-lock %A %B" pull --rebase --autostash
+        pulled=$?
+        ((${#intent[@]})) && git add -N -- "${intent[@]}"
+        (exit "$pulled")
       fi
       pulled=$?
       if [[ -n $saved_lock ]]; then

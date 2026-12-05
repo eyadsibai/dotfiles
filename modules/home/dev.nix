@@ -176,7 +176,7 @@ in
 
         # remotes and branches
         fp = "fetch --prune";
-        up = "pull --ff-only --all -p";
+        up = "pull --rebase --all -p";
         rso = "remote show origin";
         prune-all = "!git remote | xargs -n 1 git remote prune";
         cleanup-local = "!git branch --merged | grep -vE '^\\*|^\\s*(master|main|develop)$' | xargs -rn 1 git branch -d";
