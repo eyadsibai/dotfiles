@@ -2,7 +2,6 @@
 1password
 1password-cli
 7zip
-android-tools
 antigravity-cli
 aria2
 aws-cli-v2
@@ -13,7 +12,6 @@ bitwarden-cli
 brave-origin-bin
 caddy
 carapace-bin
-clang
 claude-code
 claude-desktop
 cloudflare-speed-cli
@@ -76,11 +74,9 @@ timg
 trash-cli
 tree
 urlscan
-vim
 visual-studio-code-bin
 voxtype-bin
 wf-recorder
 wget
 zed
 zen-browser-bin
-zsh
