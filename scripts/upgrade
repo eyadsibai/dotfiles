@@ -11,7 +11,11 @@
 #   system    Arch: omarchy update (pacman, the AUR, Omarchy itself and its migrations)
 #             Ubuntu: apt-get update && upgrade
 #   links     Arch: adopt files a migration detached, mark migrations reviewed
-#   defaults  Arch: each default the update changed, as a diff, to merge in or leave
+#   defaults  Arch: each default the update changed, as a diff, to merge in or leave;
+#             overlaps that need no judgment settle themselves, and the run stops
+#             here while any conflict markers are left
+#   retired   Arch: packages that Omarchy release stopped installing (apps it replaced):
+#             uninstall them, or keep them listed
 #   inputs    nix flake update: nixpkgs, Home Manager, nixarchy and the rest
 #   review    git diff of what landed in the repo
 #   switch    just switch (on Arch, refused while anything is still detached)
@@ -330,6 +334,8 @@ if $arch; then
     # Wherever no default is on record yet, the one from before the update is taken
     # now, so the review below has something to measure the update against
     scripts/omarchy-defaults init
+    # And the packages it installs, for the same reason
+    scripts/arch-packages snapshot
     pre_omarchy=$(omarchy-version 2>/dev/null || true)
     echo "If it offers a reboot at the end, say no: this script offers one when it's done."
     omarchy update || { ask "omarchy update failed. Continue with the follow-up steps?" false || exit 1; }
@@ -349,6 +355,24 @@ if $arch; then
   # are opened and reported there.
   step "Omarchy's defaults"
   scripts/omarchy-defaults review
+  # Files under files/ are linked live into ~: one left with markers breaks Hyprland
+  # or the bar at the next reload, and would go into the commit below as it is
+  while marked=$(git grep -lE '^(<<<<<<<|>>>>>>>) ' -- files omarchy-defaults); do
+    echo "Still marked as conflicts:"
+    while IFS= read -r marked_file; do echo "  $marked_file"; done <<<"$marked"
+    read -ra editor <<<"${EDITOR:-nvim}"
+    if ! ask "Resolve them now in ${editor[0]}? (no stops the upgrade here)"; then
+      echo "Stopped before the switch and the commits. Resolve those, then run just upgrade again."
+      exit 1
+    fi
+    mapfile -t marked_files <<<"$marked"
+    "${editor[@]}" "${marked_files[@]}" || true
+  done
+
+  # What this Omarchy release stopped installing (an app it replaced, a login
+  # manager it moved off): uninstall it, or keep it on my list
+  step "Packages Omarchy no longer installs"
+  scripts/arch-packages retired
 fi
 
 if $apt; then

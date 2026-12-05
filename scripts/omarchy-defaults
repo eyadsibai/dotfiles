@@ -247,17 +247,72 @@ choose() { gum choose --header "$1" "${@:2}"; }
 took=0 kept=0 stopped=false
 conflicted=()
 
+# Settles the conflicts in a merged file that need no judgment, and leaves the rest
+# marked. Two kinds: Omarchy only rewrote comments there (its example text), so mine
+# stays; or there was nothing there before and both sides added lines, so mine comes
+# first and Omarchy's follows. Prints how many it settled.
+settle() {
+  local file=$1 comment
+  case $file in
+    *.lua) comment='--' ;;
+    *.jsonc | *.js | *.qml | *.css) comment='//' ;;
+    *) comment='[#;]' ;;
+  esac
+  awk -v comment="^[ \t]*($comment|$)" '
+    function flush(   i, keep_mine, both, only_comments) {
+      only_comments = 1
+      for (i = 1; i <= nb; i++) if (b[i] !~ comment) only_comments = 0
+      for (i = 1; i <= nt; i++) if (t[i] !~ comment) only_comments = 0
+      both = (nb == 0)
+      if (only_comments || both) {
+        settled++
+        for (i = 1; i <= no; i++) out[++n] = o[i]
+        if (both && !only_comments) for (i = 1; i <= nt; i++) out[++n] = t[i]
+      } else {
+        out[++n] = start
+        for (i = 1; i <= no; i++) out[++n] = o[i]
+        out[++n] = mid
+        for (i = 1; i <= nb; i++) out[++n] = b[i]
+        out[++n] = "======="
+        for (i = 1; i <= nt; i++) out[++n] = t[i]
+        out[++n] = $0
+      }
+    }
+    /^<<<<<<< / && part == "" { part = "o"; start = $0; no = nb = nt = 0; next }
+    /^\|\|\|\|\|\|\| / && part == "o" { part = "b"; mid = $0; next }
+    /^=======$/ && part == "b" { part = "t"; next }
+    /^>>>>>>> / && part == "t" { flush(); part = ""; next }
+    part == "o" { o[++no] = $0; next }
+    part == "b" { b[++nb] = $0; next }
+    part == "t" { t[++nt] = $0; next }
+    { out[++n] = $0 }
+    END {
+      for (i = 1; i <= n; i++) print out[i] > FILENAME
+      print settled + 0
+    }
+  ' "$file"
+}
+
 # Applies Omarchy's change to one file of mine
 merge_into() {
+  local settled
   if cmp -s -- "$1" "$base"; then
     # Still the old default word for word, so the new one simply takes its place
     cat -- "$new" >"$1"
     echo "updated   $1"
-  elif git merge-file -L "$1" -L "omarchy before" -L "omarchy $version" "$1" "$base" "$new"; then
+  elif [[ $1 == *.json ]] && scripts/json-merge3 "$1" "$base" "$new"; then
+    # By structure: the bar rewrites shell.json whole, so lines mean little there
+    echo "merged    $1"
+  elif git merge-file --diff3 -L "$1" -L "omarchy before" -L "omarchy $version" "$1" "$base" "$new"; then
     echo "merged    $1"
   else
-    echo "CONFLICT  $1  (look for <<<<<<< markers)"
-    conflicted+=("$1")
+    settled=$(settle "$1")
+    if ! grep -q '^<<<<<<< ' -- "$1"; then
+      echo "merged    $1  ($settled overlap(s) settled: comments only, or both added lines)"
+    else
+      echo "CONFLICT  $1  (look for <<<<<<< markers; $settled other overlap(s) settled)"
+      conflicted+=("$1")
+    fi
   fi
 }
 

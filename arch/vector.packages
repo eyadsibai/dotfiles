@@ -3,6 +3,7 @@ amp
 amp-desktop-bin
 bitwarden
 fish
+grok-cli
 helium-browser-bin
 herdr-bin
 hermes-desktop
@@ -11,7 +12,6 @@ ibus
 intel-ucode
 jetbrains-air
 jetbrains-air-jre
-lib32-vulkan-intel
 nix
 omakade
 omarchy-meeting-recorder-bin

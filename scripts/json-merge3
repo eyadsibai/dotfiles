@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# A 3-way merge of JSON by structure rather than by line, for files such as the bar's
+# shell.json: the shell rewrites them whole, so a line merge of Omarchy's change
+# conflicts on every reordered key and every widget added next to one of mine.
+#
+#   json-merge3 MINE BASE THEIRS
+#
+# Applies the change from BASE to THEIRS (Omarchy's) to MINE, in place:
+# - a value I left as it was in BASE takes THEIRS
+# - a value only I changed, or that we both changed, stays mine (each one named on
+#   stderr when we both did)
+# - lists of objects with unique "id"s (bar widgets) merge item by item: an item
+#   Omarchy added goes in after the item it follows in THEIRS, one it dropped goes
+#   only if mine was still its default
+# Exits 1, leaving MINE alone, when any of the three isn't valid JSON.
+set -euo pipefail
+
+[[ $# == 3 ]] || { echo "usage: json-merge3 MINE BASE THEIRS" >&2; exit 2; }
+mine=$1 base=$2 theirs=$3
+
+merged=$(jq -n --indent 2 --slurpfile o "$mine" --slurpfile b "$base" --slurpfile t "$theirs" '
+  {"\u0000missing": true} as $none
+
+  # Object lists keyed by id, when every item has a distinct string id
+  | def keyed: type == "array" and all(.[]; type == "object" and (.id | type) == "string")
+      and (map(.id) | length) == (map(.id) | unique | length);
+    def byid: map({key: .id, value: .}) | from_entries;
+
+  # [merged value, paths where both sides changed and mine was kept]
+    def m($b; $o; $t; $path):
+      if $o == $b then [$t, []]
+      elif $t == $b or $o == $t then [$o, []]
+      elif $o == $none or $t == $none then [$o, [$path]]
+      elif ($o | type) == "object" and ($t | type) == "object" and ($b == $none or ($b | type) == "object") then
+        (if $b == $none then {} else $b end) as $bo
+        | reduce (($o | keys_unsorted) + (($t | keys_unsorted) - ($o | keys_unsorted)))[] as $k ([{}, []];
+            m(if $bo | has($k) then $bo[$k] else $none end;
+              if $o | has($k) then $o[$k] else $none end;
+              if $t | has($k) then $t[$k] else $none end;
+              $path + "." + $k) as [$v, $c]
+            | [(if $v == $none then .[0] else .[0] + {($k): $v} end), .[1] + $c])
+      elif ($o | keyed) and ($t | keyed) and ($b == $none or ($b | keyed)) then
+        (if $b == $none then {} else $b | byid end) as $B
+        | ($o | byid) as $O
+        | ($t | byid) as $T
+        # A list I never added to, dropped from or reordered follows the new order
+        | if $b != $none and ($o | map(.id)) == ($b | map(.id)) then
+            reduce $t[] as $item ([[], []];
+              $item.id as $i
+              | if $O | has($i) then
+                  m($B[$i]; $O[$i]; $item; $path + "[" + $i + "]") as [$v, $c]
+                  | [.[0] + [$v], .[1] + $c]
+                else [.[0] + [$item], .[1]]
+                end)
+            # what Omarchy dropped, kept only where I had changed it
+            | reduce ($o[] | select(($T | has(.id)) | not) | select(. != $B[.id])) as $item (.; [.[0] + [$item], .[1]])
+          else
+          # Mine, item by item, less what Omarchy dropped that I had left alone
+          reduce $o[] as $item ([[], []];
+            $item.id as $i
+            | if $T | has($i) then
+                m(if $B | has($i) then $B[$i] else $none end; $item; $T[$i]; $path + "[" + $i + "]") as [$v, $c]
+                | [.[0] + [$v], .[1] + $c]
+              elif ($B | has($i)) and $item == $B[$i] then .
+              else [.[0] + [$item], .[1]]
+              end)
+        # Then what Omarchy added, after its neighbour in THEIRS, or first
+        | reduce range(0; $t | length) as $n (.;
+            $t[$n] as $new
+            | if ($B | has($new.id)) or ($O | has($new.id)) then .
+              else
+                (.[0] | map(.id)) as $have
+                | ([$t[0:$n][] | .id | select(. as $p | $have | index($p))] | last) as $after
+                | (if $after == null then 0 else ($have | index($after)) + 1 end) as $at
+                | [.[0][0:$at] + [$new] + .[0][$at:], .[1]]
+              end)
+          end
+      else [$o, [$path]]
+      end;
+
+  m($b[0]; $o[0]; $t[0]; "") as [$v, $c]
+  | ($c | map("both changed " + (if . == "" then "." else . end) + ": kept mine") | join("\n") | if . != "" then (. + "\n" | stderr) else . end)
+  | $v
+') || exit 1
+
+printf '%s\n' "$merged" >"$mine"

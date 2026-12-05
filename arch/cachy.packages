@@ -15,7 +15,6 @@ amd-ucode
 android-sdk-cmdline-tools-latest
 android-udev
 antigravity
-antigravity-cli
 asciiquarium
 audacity
 awesome-terminal-fonts
@@ -44,7 +43,6 @@ cronie
 crush-bin
 cryptsetup
 csvkit
-cursor-cli
 databricks-cli-bin
 devbox-bin
 device-mapper
@@ -81,7 +79,6 @@ git-filter-repo
 gitui
 glances
 go
-google-chrome
 google-cloud-cli
 google-cloud-cli-bq
 google-cloud-cli-component-gke-gcloud-auth-plugin
@@ -162,7 +159,6 @@ omarchy-fish
 omarchy-zsh
 omaro
 opencl-mesa
-opencode
 opendesktop-fonts
 openlogi-bin
 openspec
@@ -175,8 +171,6 @@ pgcli
 pkgfile
 platformio-core
 platformio-core-udev
-playwright-cli
-podman
 podman-compose
 podman-desktop
 podman-tui
@@ -204,7 +198,6 @@ quickemu-git
 rebuild-detector
 remind
 remmina
-rocm-smi-lib
 rsync
 ruby-concurrent
 rustup
@@ -253,7 +246,6 @@ wl-clip-persist
 wmctrl
 wpa_supplicant
 xclip
-xdg-user-dirs
 xdotool
 xf86-input-libinput
 xf86-video-amdgpu
@@ -265,7 +257,6 @@ xorg-xdpyinfo
 xorg-xinit
 xorg-xinput
 xorg-xkill
-xorg-xrandr
 xsel
 yazi
 ydotool

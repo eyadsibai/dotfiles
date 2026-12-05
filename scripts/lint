@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Repo-wide lint: statix + deadnix for Nix, shellcheck for shell scripts, ruff for Python.
+# Repo-wide lint: statix + deadnix for Nix, shellcheck for shell scripts, ruff for Python,
+# and no merge conflict markers left in a tracked file.
 # Called by `just lint`, `just check`, and CI (.github/workflows/check.yml).
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
@@ -33,6 +34,14 @@ while IFS= read -r -d '' path; do
 done < <(git ls-files -z)
 
 failed=0
+
+# A merge of Omarchy's defaults that stopped half way leaves markers in files that are
+# linked live into ~, where Hyprland and the bar can't read them
+echo "lint: conflict markers"
+if git grep -nE '^(<<<<<<<|>>>>>>>) ' -- ':!*.md'; then
+  echo "Resolve those before committing: those files are linked live into ~."
+  failed=1
+fi
 
 echo "lint: statix"
 run_tool statix check . || failed=1

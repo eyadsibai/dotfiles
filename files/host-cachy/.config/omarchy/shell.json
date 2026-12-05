@@ -1,13 +1,5 @@
 {
   "bar": {
-<<<<<<< files/host-cachy/.config/omarchy/shell.json
-||||||| omarchy before
-    "position": "top",
-    "background": "opaque",
-=======
-    "position": "top",
-    "background": "none",
->>>>>>> omarchy 4.6.0-1
     "layout": {
       "center": [
         {
@@ -105,10 +97,10 @@
           "id": "omarchy.mv7plus"
         },
         {
-          "id": "omarchy.audio"
+          "id": "omarchy.network"
         },
         {
-          "id": "omarchy.network"
+          "id": "omarchy.audio"
         },
         {
           "id": "omarchy.monitor"
@@ -173,35 +165,11 @@
       "tray": []
     },
     "position": "bottom",
-<<<<<<< files/host-cachy/.config/omarchy/shell.json
     "transparent": false
   },
   "idle": {
-    "lock": 300,
-    "screensaver": 150
-||||||| omarchy before
-    "pinned": [
-      "org.gnome.Nautilus",
-      "chromium",
-      "foot",
-      "omacalc",
-      "omawrite",
-      "X",
-      "YouTube"
-    ]
-=======
-    "background": "auto",
-    "pinned": [
-      "folio",
-      "omarchy-browser",
-      "omarchy-terminal",
-      "omarchy-agent",
-      "omacalc",
-      "omawrite",
-      "cliamp",
-      "Game Vibes"
-    ]
->>>>>>> omarchy 4.6.0-1
+    "screensaver": 150,
+    "lock": 300
   },
   "plugins": [
     {

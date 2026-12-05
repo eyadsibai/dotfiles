@@ -8,26 +8,12 @@
 -- See https://wiki.hypr.land/Configuring/Basics/Monitors/
 -- List current monitors and supported resolutions with: hyprctl monitors all
 
-<<<<<<< files/host-cachy/.config/hypr/monitors.lua
--- Monitor scale is Hyprland's scale for the output. It sizes everything
--- Wayland-native, accepts fractions (1.6, 1.75), and applies immediately.
--- "auto" lets Hyprland pick per display.
-local omarchy_monitor_scale = 1.25
-hl.monitor({ output = "", mode = "preferred", position = "auto", scale = omarchy_monitor_scale })
-||||||| omarchy before
--- Monitor scale is Hyprland's scale for the output. It sizes everything
--- Wayland-native, accepts fractions (1.6, 1.75), and applies immediately.
--- "auto" lets Hyprland pick per display.
-local omarchy_monitor_scale = "auto"
-hl.monitor({ output = "", mode = "preferred", position = "auto", scale = omarchy_monitor_scale })
-=======
 -- Ignore the monitor panel's saved choices, so this file alone sets every
 -- monitor, such as to keep the same setup in your dotfiles across machines.
 -- The panel's changes then last only until Hyprland reloads. With the panel
 -- off, match a monitor by its description rather than the port it's in:
 -- hl.monitor({ output = "desc:Dell Inc. DELL U2723QE", mode = "preferred", position = "auto", scale = 1.5 })
 -- omarchy_monitor_panel_settings = false
->>>>>>> omarchy 4.6.0-1
 
 -- Scale every monitor without a choice of its own (Omarchy picks "auto").
 -- hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1.6 })
@@ -36,23 +22,6 @@ hl.monitor({ output = "", mode = "preferred", position = "auto", scale = omarchy
 -- chosen in the panel, then follows the lowest monitor scale).
 -- hl.env("GDK_SCALE", "1")
 
-<<<<<<< files/host-cachy/.config/hypr/monitors.lua
--- GDK scale is GDK_SCALE, the factor GTK draws its own UI at. It's what
--- sizes X11/XWayland windows, which Omarchy leaves unscaled so they stay
--- crisp instead of being stretched by the compositor. GTK only honors whole
--- numbers, so use the nearest integer to the monitor scale, and restart an
--- app for a change to reach it.
-local omarchy_gdk_scale = 1
-hl.env("GDK_SCALE", tostring(omarchy_gdk_scale))
-||||||| omarchy before
--- GDK scale is GDK_SCALE, the factor GTK draws its own UI at. It's what
--- sizes X11/XWayland windows, which Omarchy leaves unscaled so they stay
--- crisp instead of being stretched by the compositor. GTK only honors whole
--- numbers, so use the nearest integer to the monitor scale, and restart an
--- app for a change to reach it.
-local omarchy_gdk_scale = 2
-hl.env("GDK_SCALE", tostring(omarchy_gdk_scale))
-=======
 -- Keep a monitor off, such as the phantom output an Apple 6K XDR can show.
 -- hl.monitor({ output = "DP-3", disabled = true })
 
@@ -66,4 +35,8 @@ hl.env("GDK_SCALE", tostring(omarchy_gdk_scale))
 
 -- Variable refresh rate (0 = off, 1 = always, 2 = fullscreen only, 3 = fullscreen games/video).
 -- hl.config({ misc = { vrr = 2 } })
->>>>>>> omarchy 4.6.0-1
+
+-- cachy: 1.25 for every monitor the panel hasn't been given a scale for, and
+-- GTK/XWayland at 1 so those windows stay small enough on the laptop panel.
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1.25 })
+hl.env("GDK_SCALE", "1")

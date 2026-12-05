@@ -1,6 +1,7 @@
 # On Arch, pacman owns the programs (arch/<host>.packages) and this sets only their
 # config; Nix still installs its own tooling there (nil, nixd, devenv). Claude Code
-# comes from its own installer on every machine (programs.claude-code below).
+# comes from pacman there (Omarchy moved the coding agents from mise to packages) and
+# from its own installer everywhere else (programs.claude-code below).
 {
   config,
   inputs,
@@ -196,9 +197,10 @@ in
     ];
   };
 
-  # The module without its package: Claude Code itself comes from its own installer
-  # (~/.local/bin/claude) so new versions arrive the day they're released through its
-  # auto-updater; on NixOS it runs through nix-ld. Settings stay in ~/.claude/settings.json,
+  # The module without its package: Claude Code itself comes from pacman on Arch
+  # (arch/common.packages) and elsewhere from its own installer (~/.local/bin/claude),
+  # so new versions arrive the day they're released through its auto-updater; on NixOS
+  # it runs through nix-ld. Settings stay in ~/.claude/settings.json,
   # writable by Claude Code itself.
   programs.claude-code = {
     enable = true;

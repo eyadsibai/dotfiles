@@ -14,8 +14,17 @@
 #   save      rewrite arch/<host>.packages from what's installed beyond Omarchy's lists
 #             and arch/common.packages (`just arch-save`)
 #   diff      what the lists and machine disagree on: +unlisted, -not installed
+#   snapshot  remember the packages Omarchy installs now (`just upgrade` runs it before
+#             `omarchy update`, so `retired` can tell what the update stopped installing)
+#   retired   the packages the last Omarchy update stopped installing that are still
+#             here: the apps it replaced go, unless I unpick them to keep; ones another
+#             package needs are kept as its dependencies; the system's own stay as they are
 #
-# usage: arch-packages install|review|save|diff [host]
+# The lists hold only what I chose. A package another installed package requires is
+# its dependency, not mine (`install` and `review` offer to mark it so and take it off
+# the lists), and the system itself (system_package) is never listed.
+#
+# usage: arch-packages install|review|save|diff|snapshot|retired [host]
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit
 
@@ -56,13 +65,188 @@ omarchy_packages() {
   cat "${files[@]}" | sed 's/#.*//' | tr -s ' \t' '\n' | csort -u
 }
 
-# Explicitly installed, minus what Omarchy installs on every machine. Fails rather than
+# What Omarchy installed before its last update: the record `snapshot` kept, or else
+# the lists inside the newest older Omarchy package still in pacman's cache
+snapshot_file=${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/omarchy-packages
+previous_omarchy_packages() {
+  local now pkg best="" ver tmp
+  if [[ -f $snapshot_file ]]; then
+    cat "$snapshot_file"
+    return
+  fi
+  now=$(pacman -Q omarchy 2>/dev/null | cut -d' ' -f2) || return 1
+  for pkg in /var/cache/pacman/pkg/omarchy-[0-9]*.pkg.tar.zst; do
+    [[ -f $pkg ]] || continue
+    ver=${pkg##*/omarchy-}
+    ver=${ver%-*.pkg.tar.zst}
+    (($(vercmp "$ver" "$now") < 0)) || continue
+    if [[ -z $best ]] || (($(vercmp "$ver" "$best") > 0)); then best=$ver; fi
+  done
+  [[ -n $best ]] || return 1
+  tmp=$(mktemp -d)
+  bsdtar -xf /var/cache/pacman/pkg/omarchy-"$best"-*.pkg.tar.zst -C "$tmp" 'usr/share/omarchy/install/*.packages' 2>/dev/null
+  OMARCHY_PATH=$tmp/usr/share/omarchy omarchy_packages
+  local rc=$?
+  rm -rf "$tmp"
+  return "$rc"
+}
+
+# The system itself, which no list holds: like Omarchy's own packages it is left out
+# of the comparison, and it stays explicitly installed so it can never turn into an
+# orphan. The running kernel and its headers, firmware, the base metapackage, the boot
+# loader in use (bootctl reads it from the firmware; /boot is root's), zram while it
+# holds swap, and PipeWire's Pulse, ALSA and GStreamer layers, without which apps lose
+# sound with no error. On x86_64 Omarchy leaves these to the base installer, so they
+# fell off its lists in 4.6 while it still relies on them.
+system_package() {
+  local p=$1
+  case $p in
+    base | linux-firmware | linux-firmware-* | pipewire-pulse | pipewire-alsa | gst-plugin-pipewire) return 0 ;;
+    # bootctl exits 1 without root yet still names the loader, so its status is ignored
+    limine) [[ $(bootctl status 2>/dev/null) == *"Product: Limine"* ]] && return 0 ;;
+    zram-generator) swapon --noheadings --show=NAME 2>/dev/null | grep -q '^/dev/zram' && return 0 ;;
+  esac
+  [[ -n $running_kernel && ($p == "$running_kernel" || $p == "$running_kernel-headers") ]]
+}
+running_kernel=$(cat "/usr/lib/modules/$(uname -r)/pkgbase" 2>/dev/null || true)
+
+# Of the installed packages named on stdin, the ones another installed package
+# requires. pacman keeps those as long as that one is there, so they belong on no
+# list: the lists hold only what I chose.
+required_of() {
+  local -a pkgs
+  mapfile -t pkgs
+  ((${#pkgs[@]})) || return 0
+  LC_ALL=C pacman -Qi "${pkgs[@]}" 2>/dev/null |
+    awk '/^Name / { name = $3 } /^Required By / { if ($4 != "None") print name }'
+}
+
+# True while one of the package's systemd units runs (the login manager this session
+# came in through, say): removing it can wait until after a reboot
+running_unit() {
+  local unit
+  while IFS= read -r unit; do
+    systemctl is-active --quiet "$(basename "$unit")" 2>/dev/null && return 0
+  done < <(pacman -Qlq "$1" | grep -E '/systemd/system/[^/]+\.service$')
+  return 1
+}
+
+# Dependencies held as if they were my choice: installed explicitly or named on a list
+# while another installed package requires them. Each comes off the lists, and pacman
+# marks it a dependency. No package is removed.
+tidy() {
+  local p
+  local -a found=() explicit_ones=()
+  mapfile -t found < <({ installed; listed | ccomm -12 - <(pacman -Qq | csort -u); } | csort -u | required_of)
+  ((${#found[@]})) || return 0
+  echo
+  echo "${#found[@]} package(s) are dependencies of other installed packages, so they don't need"
+  echo "to be mine: ${found[*]}"
+  if [[ ! -t 0 ]]; then
+    echo "(\`just arch-review\` makes them dependencies and takes them off the lists.)"
+    return 0
+  fi
+  gum confirm "Make them dependencies and take them off the lists?" || return 0
+  for p in "${found[@]}"; do
+    in_file "$common" "$p" && drop_from_file "$common" "$p"
+    in_file "$list" "$p" && drop_from_file "$list" "$p"
+    [[ $(pacman_field "$p" 'Install Reason') == Explicitly* ]] && explicit_ones+=("$p")
+  done
+  if ((${#explicit_ones[@]})) && ! sudo pacman -D --asdeps "${explicit_ones[@]}" >/dev/null; then
+    echo "  couldn't mark them; the lists are changed, the packages not"
+    return 0
+  fi
+  echo "  done: pacman keeps each one as long as something needs it"
+}
+
+retired() {
+  local before now explicit p
+  local -a gone=() system=() demote=() waiting=() offer=() chosen=() labels=()
+  if ! before=$(previous_omarchy_packages); then
+    echo "No record of what Omarchy installed before its last update."
+    return 0
+  fi
+  now=$(omarchy_packages) || return 1
+  explicit=$(pacman -Qqe | csort -u)
+  # Explicitly installed, in Omarchy's lists before and not now, and not on mine
+  mapfile -t gone < <(ccomm -23 <(echo "$before" | csort -u) <(echo "$now") |
+    ccomm -12 - <(echo "$explicit") | ccomm -23 - <(listed))
+  if ((${#gone[@]} == 0)); then
+    echo "Nothing Omarchy stopped installing is left here."
+    record_snapshot
+    return 0
+  fi
+
+  local required
+  required=$(printf '%s\n' "${gone[@]}" | required_of)
+  for p in "${gone[@]}"; do
+    if system_package "$p"; then
+      system+=("$p")
+    elif grep -qxF "$p" <<<"$required"; then
+      demote+=("$p")
+    elif running_unit "$p"; then
+      waiting+=("$p")
+    else
+      offer+=("$p")
+      labels+=("$p  ($(pacman_field "$p" Description))")
+    fi
+  done
+  echo "Omarchy no longer installs ${#gone[@]} package(s) that are still here."
+  ((${#system[@]})) && echo "Part of the system, kept as they are: ${system[*]}"
+  if ((${#demote[@]})); then
+    if sudo pacman -D --asdeps "${demote[@]}" >/dev/null; then
+      echo "Other packages need these, so they're kept as their dependencies: ${demote[*]}"
+    else
+      echo "Couldn't mark ${demote[*]} as dependencies; asked again next time."
+      return 0
+    fi
+  fi
+  ((${#waiting[@]})) && echo "Running now, so asked about after a reboot: ${waiting[*]}"
+  if ((${#offer[@]} == 0)); then
+    ((${#waiting[@]})) || record_snapshot
+    return 0
+  fi
+  if [[ ! -t 0 ]]; then
+    echo "To uninstall: ${offer[*]} (\`just arch-retired\` asks)"
+    return 0
+  fi
+
+  echo "Picked ones are uninstalled. Unpick what you use yourself; that goes on $list."
+  mapfile -t chosen < <(gum choose --no-limit --selected='*' --header "Uninstall these?" "${labels[@]}" | sed 's/  (.*//') || {
+    echo "Stopped; asked again next time."
+    return 0
+  }
+  local -a remove=()
+  for p in "${offer[@]}"; do
+    if printf '%s\n' "${chosen[@]}" | grep -qxF "$p"; then
+      remove+=("$p")
+    else
+      add_to_list "$p" && echo "  kept $p, on $list"
+    fi
+  done
+  if ((${#remove[@]})); then
+    uninstall_pkgs "${remove[@]}" || { echo "  not uninstalled; asked again next time"; return 0; }
+  fi
+  ((${#waiting[@]})) || record_snapshot
+}
+
+record_snapshot() {
+  local now
+  now=$(omarchy_packages) || return 1
+  mkdir -p "$(dirname "$snapshot_file")"
+  echo "$now" >"$snapshot_file"
+}
+
+# Explicitly installed, minus what Omarchy installs on every machine and the system
+# itself (system_package). Fails rather than
 # answer without Omarchy's lists, which would put all of Omarchy into ours.
 installed() {
-  local omarchy explicit
+  local omarchy explicit p
   omarchy=$(omarchy_packages) || return 1
   explicit=$(pacman -Qqe | csort -u) || return 1
-  ccomm -23 <(echo "$explicit") <(echo "$omarchy")
+  ccomm -23 <(echo "$explicit") <(echo "$omarchy") | while IFS= read -r p; do
+    system_package "$p" || echo "$p"
+  done
 }
 
 changes() {
@@ -421,12 +605,19 @@ review_unlisted() {
 
 case $cmd in
   install)
+    # Before the review of unlisted packages, which would otherwise ask about each of
+    # these with no word that Omarchy has moved on from them
+    if [[ ! -f $snapshot_file ]] || ! cmp -s "$snapshot_file" <(omarchy_packages 2>/dev/null); then
+      retired
+    fi
+    tidy
     review_dropped batch-new
     review_unlisted batch-new
     # A package that didn't install shouldn't fail the switch that has already happened
     exit 0
     ;;
   review)
+    tidy
     review_dropped
     review_unlisted
     ;;
@@ -440,8 +631,16 @@ case $cmd in
   diff)
     changes
     ;;
+  snapshot)
+    # Only when there's no record: one left from before an update that hasn't been
+    # gone through yet is what `retired` still needs
+    [[ -f $snapshot_file ]] || record_snapshot
+    ;;
+  retired)
+    retired
+    ;;
   *)
-    echo "usage: arch-packages install|review|save|diff [host]" >&2
+    echo "usage: arch-packages install|review|save|diff|snapshot|retired [host]" >&2
     exit 2
     ;;
 esac

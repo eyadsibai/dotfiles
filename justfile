@@ -151,6 +151,11 @@ arch-save name=host:
 arch-review name=host:
     @scripts/arch-packages review {{name}}
 
+# Arch: what the last Omarchy update stopped installing (apps it replaced): uninstall them, keep them as dependencies, or list them (`just upgrade` and `just switch` ask too)
+[group('arch')]
+arch-retired:
+    @scripts/arch-packages retired
+
 # spark: rewrite apt/<host>.packages from what I've installed with apt on top of the image (`just switch` does the reverse)
 [group('apt')]
 apt-save name=host:
