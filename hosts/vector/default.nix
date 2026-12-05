@@ -3,12 +3,6 @@
 {
   my.files = [ "host-vector" ];
 
-  # hyprmoncfg's monitor profiles, one per place this laptop gets plugged in. The folder
-  # is linked whole, not file by file like the packages above: saving a profile in its
-  # panel writes new files, and a link per file would leave those outside the repo.
-  home.file.".config/hyprmoncfg/profiles".source =
-    config.lib.file.mkOutOfStoreSymlink "${repoDir}/files/hyprmoncfg/.config/hyprmoncfg/profiles";
-
   # Keep LG Developer Mode's 1000-hour timer reset so sideloaded moonlight-tv never
   # expires. Quiet no-op until a token is saved (`media devmode fetch` or `set`).
   systemd.user.services.lgtv-devmode-renew = {

@@ -31,12 +31,6 @@ require("default.hypr.toggles")
 -- Add any other personal Hyprland configuration below.
 -- o.window("qemu", { workspace = "5" })
 
--- Bitwarden runs natively on Wayland here (see ~/.local/share/applications/bitwarden.desktop),
--- where its app id is the lowercase "bitwarden". Omarchy's shipped rule in
--- default/hypr/apps/bitwarden.lua only matches the XWayland class "Bitwarden",
--- so mirror it for the Wayland id to get the same floating-window treatment.
-o.window("^(bitwarden)$", { no_screen_share = true, tag = "+floating-window" })
-
 -- Live TV: ~/.local/bin/tv runs mpv under the "mpv-tv" app id (see the [tv]
 -- profile in ~/.config/mpv/tv/tv.conf). A plain "mpv" class gets Omarchy's
 -- floating-window treatment and the default 0.985/0.96 window opacity; the TV
@@ -78,7 +72,7 @@ o.window("^Zoom$", { tag = "-default-opacity", opacity = "1 1" })
 -- Loaded last so they win over everything above; skipped where the file is absent.
 require("default.hypr.require_optional").module("hypr.windows")
 
--- hyprmoncfg (the monitor profiles on vector) keeps the two lines below at the very end
+-- hyprmoncfg (monitor profiles, where it's installed: cachy) keeps the two lines below at the very end
 -- of this file, and puts them back there if anything is added after them. They load
 -- the layout it generated, and do nothing on a machine without one.
 

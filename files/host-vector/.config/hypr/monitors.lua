@@ -1,7 +1,3 @@
--- BEGIN hyprmoncfg wake settings
--- Shared with Omarchy while hyprmoncfg manages displays.
-hl.monitor({ output = "eDP-1", mode = "preferred", position = "0x0", scale = 1.6 })
--- END hyprmoncfg wake settings
 -- Scale, resolution and arrangement are set from the monitor panel in the top
 -- bar, as are refresh rate and rotation, and saved for each monitor in
 -- ~/.local/state/omarchy/monitors/settings. This file is for what the panel
@@ -39,9 +35,3 @@ hl.monitor({ output = "eDP-1", mode = "preferred", position = "0x0", scale = 1.6
 
 -- Variable refresh rate (0 = off, 1 = always, 2 = fullscreen only, 3 = fullscreen games/video).
 -- hl.config({ misc = { vrr = 2 } })
-
-
--- vector: 1.6 for every other monitor, and GTK/XWayland at 1. hyprmoncfg's own
--- file (hyprmoncfg-monitors.lua) loads later and wins where it sets these.
-hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1.6 })
-hl.env("GDK_SCALE", "1")
