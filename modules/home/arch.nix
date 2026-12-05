@@ -143,7 +143,8 @@ in
   # command and icon stay current and only the name differs. An agent launcher is
   # renamed only where Omarchy installed one; it leaves an agent launcher alone once
   # it isn't its own copy word for word. A copy whose app is gone is removed again;
-  # X-Dotfiles-Renamed marks the copies that are this step's.
+  # X-Dotfiles-Renamed marks the copies that are this step's. Activation runs with
+  # Nix's tools only, nothing from /usr/bin, so awk and grep come from the store.
   #
   # cursor-bin 3.33 points its launcher (and /usr/bin/grok-build) at a grokbuild
   # binary it doesn't ship, so while that path is missing the copy runs the editor
@@ -158,7 +159,7 @@ in
       local dest=$apps/''${src##*/}
       if [[ ! -f $src || ! -x $app ]] ||
         { [[ $only_installed == installed-only ]] && [[ ! -f $dest ]]; }; then
-        if [[ -f $dest ]] && grep -q '^X-Dotfiles-Renamed=true$' "$dest"; then
+        if [[ -f $dest ]] && ${pkgs.gnugrep}/bin/grep -q '^X-Dotfiles-Renamed=true$' "$dest"; then
           run rm -f "$dest"
         fi
         return 0
@@ -167,7 +168,7 @@ in
         missing="" working=""
       fi
       local renamed
-      renamed=$(awk -v name="$name" -v missing="$missing" -v working="$working" '
+      renamed=$(${pkgs.gawk}/bin/awk -v name="$name" -v missing="$missing" -v working="$working" '
         /^\[/ { main = ($0 == "[Desktop Entry]"); print; if (main) print "X-Dotfiles-Renamed=true"; next }
         main && /^Name\[/ { next }
         main && /^Name=/ && !done { print "Name=" name; done = 1; next }
