@@ -7,7 +7,7 @@ fish
 gitleaks
 grok-cli
 helium-browser-bin
-herdr-bin
+herdr
 hermes-desktop
 ibus
 intel-ucode
@@ -28,7 +28,6 @@ songrec
 sox
 speedtest-cli
 sunshine
-terminal-browser-bin
 thinkrail-bin
 voicestudio-bin
 watchit-rs-bin
