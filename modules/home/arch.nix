@@ -58,8 +58,8 @@ in
   # Nix installs here draws with the GPU; pacman owns the programs that do.
   targets.genericLinux.gpu.enable = false;
   # pacman owns the MIME database. Nix's copy sits ahead of it on XDG_DATA_DIRS and
-  # keeps *.png claimed by image/apng, so gvfs sftp drops content-type and Strata
-  # cannot open PNGs.
+  # keeps *.png claimed by image/apng, so gvfs sftp drops content-type and the file
+  # manager cannot open PNGs.
   xdg.mime.enable = false;
 
   # Standalone tools and plugins split into their own repos (live-linked from ~/dev/<name>
