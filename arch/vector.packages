@@ -2,7 +2,9 @@
 amp
 amp-desktop-bin
 bitwarden
+databricks-cli-bin
 fish
+gitleaks
 grok-cli
 helium-browser-bin
 herdr-bin
