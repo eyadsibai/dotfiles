@@ -1,6 +1,6 @@
 {
   "bar": {
-    "background": "glassy",
+    "background": "opaque",
     "layout": {
       "center": [
         {
@@ -61,6 +61,9 @@
         },
         {
           "id": "omarchy.workspaces"
+        },
+        {
+          "id": "io.github.sirallap.solfa"
         },
         {
           "id": "eyad.cava"
@@ -143,9 +146,6 @@
     },
     {
       "id": "io.voxtype.settings"
-    },
-    {
-      "id": "eyad.agy-quota"
     }
   ],
   "version": 1

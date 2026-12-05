@@ -101,6 +101,10 @@ in
     # nixarchy does it from /etc); the environment part runs for scripts as well
     bashrcExtra = lib.optionalString isArch ''
       [[ -r /usr/share/omarchy/default/bash/env-bootstrap ]] && source /usr/share/omarchy/default/bash/env-bootstrap
+    '' + ''
+      # Home Manager's own guard below is `[[ $- == *i* ]] || return`, which returns 1,
+      # so `ssh host exit` fails and hc's `machine login` (it runs `ssh host exit`) breaks
+      [[ $- == *i* ]] || return 0
     '';
     initExtra = lib.mkMerge [
       (lib.mkBefore (lib.optionalString isArch ''source "$OMARCHY_PATH/default/bash/rc"''))
