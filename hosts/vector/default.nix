@@ -23,5 +23,42 @@
     Install.WantedBy = [ "timers.target" ];
   };
 
+  # Sanabil's light/dark pairs (~/dev/omarchy-sanabil-theme): sanabil-mode on
+  # PATH, Super+Alt+T to toggle (files/host-vector bindings-local.lua), and light
+  # from 07:00, dark from 19:00. sanabil-mode only acts while a Sanabil theme is
+  # current, so the timer leaves any other theme alone. It reads Wayland and
+  # Omarchy's PATH from the session environment uwsm gives the user manager.
+  home.file.".local/bin/sanabil-mode".source =
+    config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/dev/omarchy-sanabil-theme/extras/sanabil-mode";
+  systemd.user.services.sanabil-mode = {
+    Unit = {
+      Description = "Switch the Sanabil theme to light or dark for the time of day";
+      After = [ "graphical-session.target" ];
+    };
+    Service = {
+      Type = "oneshot";
+      Environment = [
+        "SANABIL_LIGHT_AT=07:00"
+        "SANABIL_DARK_AT=19:00"
+      ];
+      ExecStart = "%h/.local/bin/sanabil-mode auto";
+    };
+  };
+  systemd.user.timers.sanabil-mode = {
+    Unit = {
+      Description = "Switch the Sanabil theme at 07:00 and 19:00";
+      PartOf = [ "graphical-session.target" ];
+    };
+    Timer = {
+      OnCalendar = [
+        "*-*-* 07:00:00"
+        "*-*-* 19:00:00"
+      ];
+      OnStartupSec = "30";
+      Persistent = true;
+    };
+    Install.WantedBy = [ "graphical-session.target" ];
+  };
+
   home.stateVersion = "26.05";
 }
