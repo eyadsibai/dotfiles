@@ -31,19 +31,6 @@ require("default.hypr.toggles")
 -- Add any other personal Hyprland configuration below.
 -- o.window("qemu", { workspace = "5" })
 
--- Live TV: ~/.local/bin/tv runs mpv under the "mpv-tv" app id (see the [tv]
--- profile in ~/.config/mpv/tv/tv.conf). A plain "mpv" class gets Omarchy's
--- floating-window treatment and the default 0.985/0.96 window opacity; the TV
--- window should tile like any app and never dim the picture.
-o.window("^(mpv-tv|mpv-tv-pip)$", { tag = "-default-opacity", opacity = "1 1" })
--- The corner TV (tv --pip): a small floating picture pinned top-right on every workspace.
-o.window("^(mpv-tv-pip)$", {
-  float = true,
-  pin = true,
-  size = { 480, 270 },
-  move = { "(monitor_w-480-24)", "(52)" },
-})
-
 -- Omarchy Meeting Recorder: centered floating window.
 o.window("^com\\.jankeesvw\\.OmarchyMeetingRecorder$", { float = true, size = { 480, 700 }, center = true })
 
@@ -67,6 +54,11 @@ o.window({ class = "^org\\.quickshell$", title = "^TV remote$" }, {
 o.window({ class = "^(Zoom|zoom)$", title = "negative:^(Zoom Workplace|Zoom Meeting|Meeting|Zoom)$" }, { float = true })
 -- No transparency on video (Omarchy's default rule only matches "zoom").
 o.window("^Zoom$", { tag = "-default-opacity", opacity = "1 1" })
+
+-- Live TV (omarchy-tv, linked as hypr/tv.lua): the TV and corner-TV window rules,
+-- SUPER+ALT+O for channels and SUPER+ALT+SHIFT+O to swap the two TVs. Skipped
+-- where it isn't installed.
+require("default.hypr.require_optional").module("hypr.tv")
 
 -- Rules only one machine wants live in files/host-<name>/.config/hypr/windows.lua.
 -- Loaded last so they win over everything above; skipped where the file is absent.
