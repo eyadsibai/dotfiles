@@ -1427,11 +1427,11 @@
     "omarchy-cava-bar": {
       "flake": false,
       "locked": {
-        "lastModified": 1795957716,
-        "narHash": "sha256-jzPRFDitzkUMon5eIsE+M5s3LHP3Q3a6sF6W/P4OOqQ=",
+        "lastModified": 1796497486,
+        "narHash": "sha256-/L2gFpsk9rhozpp7BWJskzBCY3hjTWGL8fJ0/QB4zmA=",
         "owner": "eyadsibai",
         "repo": "omarchy-cava-bar",
-        "rev": "dc9d1322d14f4d09d66c722d8af610f2e2b22283",
+        "rev": "d9a1c469fc3d84fc0ede7d661f16e70f440aa809",
         "type": "github"
       },
       "original": {
