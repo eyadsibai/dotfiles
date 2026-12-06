@@ -60,7 +60,11 @@
       ],
       "right": [
         {
-          "id": "omarchy.tray"
+          "id": "omarchy.tray",
+          "pinned": [],
+          "hidden": [
+            "Grok Bot_status_icon_1"
+          ]
         },
         {
           "id": "omarchy.camera"
