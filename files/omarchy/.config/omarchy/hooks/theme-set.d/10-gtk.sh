@@ -216,9 +216,10 @@ else
     gsettings set org.gnome.desktop.interface gtk-theme adw-gtk3-tmp-dark
     gsettings set org.gnome.desktop.interface gtk-theme adw-gtk3-dark
 fi
+# The portal is left running: killing it on every switch dropped the
+# color-scheme change it relays, so a quick second switch could leave
+# Electron apps (Grok Bot) in the wrong mode until restarted. The -tmp hop
+# above already makes it, like every GTK app, reload the theme.
 
-pkill -f xdg-desktop-portal-gtk
-
-require_restart "nautilus"
 success "GTK theme updated!"
 exit 0
