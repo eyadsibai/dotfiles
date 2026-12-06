@@ -206,10 +206,22 @@ else
 fi
 
 # color-scheme and the icon theme are set by Omarchy's own omarchy-theme-set-gnome.
-# gtk-theme is deliberately overridden here: Omarchy picks Adwaita(-dark), this
-# machine has adw-gtk3 installed so GTK3 apps match libadwaita. The -tmp hop
-# forces GTK to reload the theme. Delete this block to fall back to Omarchy's choice.
-if [[ "$theme_mode" == "light" ]]; then
+# gtk-theme is deliberately overridden here where adw-gtk3 is installed
+# (adw-gtk-theme), so GTK3 apps match libadwaita; elsewhere Omarchy's
+# Adwaita(-dark) stays. Setting a theme that isn't installed makes GTK fall back
+# to light Adwaita, which Electron apps (Grok Bot) then follow even in a dark
+# theme. The -tmp hop forces GTK to reload the theme.
+adw_gtk3_installed() {
+    local dir
+    for dir in "$HOME/.local/share/themes" "$HOME/.themes" /usr/share/themes; do
+        [[ -d $dir/adw-gtk3 ]] && return 0
+    done
+    return 1
+}
+
+if ! adw_gtk3_installed; then
+    :
+elif [[ "$theme_mode" == "light" ]]; then
     gsettings set org.gnome.desktop.interface gtk-theme adw-gtk3-tmp
     gsettings set org.gnome.desktop.interface gtk-theme adw-gtk3
 else
@@ -218,8 +230,8 @@ else
 fi
 # The portal is left running: killing it on every switch dropped the
 # color-scheme change it relays, so a quick second switch could leave
-# Electron apps (Grok Bot) in the wrong mode until restarted. The -tmp hop
-# above already makes it, like every GTK app, reload the theme.
+# apps in the wrong mode until restarted. A gtk-theme change already makes it,
+# like every GTK app, reload the theme.
 
 success "GTK theme updated!"
 exit 0
