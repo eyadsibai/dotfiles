@@ -1,9 +1,12 @@
 [Unit]
-Description=CrispASR server (Cohere Transcribe Arabic) for voxtype
+Description=CrispASR server (Cohere Transcribe 2) for voxtype
 After=graphical-session.target
 
 [Service]
-ExecStart=%h/.local/opt/crispasr/crispasr-linux-x86_64-vulkan/crispasr --server --host 127.0.0.1 --port 8178 --backend cohere -m %h/.local/share/crispasr/models/cohere-transcribe-arabic-q8_0.gguf -l ar
+# Transcribe 2 (cohere_v2) needs CrispASR 0.8.57+. The Vulkan build runs it on the Arc B390: 2-3x the CPU build
+# (30 s of a call: 1.6-2.8 s vs 5.7-6.6 s), same text. CPU fallback: v0.8.57/crispasr-linux-x86_64/crispasr
+# Previous setup: crispasr-linux-x86_64-vulkan (0.8.49) --backend cohere -m cohere-transcribe-arabic-q8_0.gguf -l ar
+ExecStart=%h/.local/opt/crispasr/v0.8.57/crispasr-linux-x86_64-vulkan/crispasr --server --host 127.0.0.1 --port 8178 --backend cohere_v2 -m %h/.local/share/crispasr/models/cohere-transcribe-2-q8_0.gguf -l auto
 Restart=on-failure
 RestartSec=5
 
