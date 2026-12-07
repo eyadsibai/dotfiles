@@ -7,7 +7,7 @@ function defaults() {
     openWith: "default",
     useAkiflowTitle: true,
     autoSummarize: false,
-    autoOpenLive: true
+    autoOpenLive: false  // voxtype opens its own meeting view
   }
 }
 

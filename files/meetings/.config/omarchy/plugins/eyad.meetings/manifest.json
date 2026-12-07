@@ -32,7 +32,7 @@
       "openWith": "default",
       "useAkiflowTitle": true,
       "autoSummarize": false,
-      "autoOpenLive": true
+      "autoOpenLive": false
     },
     "schema": [
       {
@@ -71,8 +71,8 @@
         "key": "autoOpenLive",
         "type": "boolean",
         "label": "Open live transcript window",
-        "defaultValue": true,
-        "description": "Open a separate full live transcript when starting a recording from the bar."
+        "defaultValue": false,
+        "description": "Also open our live transcript window (VC suggestions) when starting a recording from the bar. Voxtype opens its own meeting view either way."
       }
     ]
   }
