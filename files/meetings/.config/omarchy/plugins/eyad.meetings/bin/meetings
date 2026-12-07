@@ -10,6 +10,7 @@
 #   meetings notes <id> [dir]      path of the notes file, exported on demand
 #   meetings view [id]             open the meeting in the Meetings app (web viewer)
 #   meetings levels                microphone / computer audio levels as JSON lines
+#   meetings follow                follow voxtype's meetings into the library (runs until stopped)
 #   meetings note <text>           save the notes of the running recording
 #   meetings copy <id>             transcript text to the clipboard
 #   meetings summarize <id> [dir]  summary and action items via configured AI provider
@@ -131,6 +132,7 @@ view) "$engine" open "${1:-last}" ;;
 live-window) "$engine" open --live ;;
 recorder-window) "$engine" open ;;
 levels) exec "$engine" levels ;;
+follow) exec "$engine" follow ;;
 transcript) "$engine" widget transcript "$1" ;;
 edit) "$engine" widget edit "$1" "$2" ;;
 undo) "$engine" widget undo "$1" ;;

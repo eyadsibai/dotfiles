@@ -1,10 +1,11 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.Commons as Commons
 import "lib/Meetings.js" as Meetings
 
-// One per shell: follows the recorder's state (omarchy-meetings), runs meeting
-// commands, and saves notes when a meeting ends. The bar widgets (one per
+// One per shell: follows the meeting voxtype records (through `meetings follow`),
+// runs meeting commands, and saves notes when a meeting ends. The bar widgets (one per
 // monitor) render what this exposes. Every engine and PipeWire call goes
 // through bin/meetings.
 Item {
@@ -12,6 +13,8 @@ Item {
   visible: false
 
   property var shell: null
+
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   property var manifest: null
 
   readonly property string pluginId: manifest && manifest.id ? manifest.id : "eyad.meetings"
@@ -56,8 +59,8 @@ Item {
 
   // ----------------------------------------------------------- meeting state
 
-  // state.json is written by the recorder four times a second while it runs
-  // and removed when it ends. Elapsed time comes from the recorder, so pauses
+  // state.json is written by the follower every second while voxtype records
+  // and removed when the meeting ends. Elapsed time comes from the follower, so pauses
   // are counted there, not here.
   function applyMeetingState(text) {
     var st = parseJson(text) || { state: "idle" }
@@ -100,18 +103,18 @@ Item {
       if (root.processing && root.processing.id === id) root.processing = null
       refreshRecent()
       if (!ok) {
-        notify("Meeting notes failed", err || "The transcript could not be made; run `meetings retry` later", "normal", [])
+        notify(strings.t("notify.failed"), err || strings.t("notify.failedBody"), "normal", [])
         return
       }
       var meeting = parseJson(out)
       if (!meeting) return
       if (meeting.words === 0) {
-        notify("No speech in “" + meeting.title + "”",
-          "Nothing was transcribed. Check that the microphone isn't muted and that the output you listen on is recorded.", "normal", [])
+        notify(strings.t("notify.noSpeech").arg(meeting.title),
+          strings.t("notify.noSpeechBody"), "normal", [])
         return
       }
       root.justFinished = meeting
-      notify("Meeting notes saved", meeting.title + " · " + Meetings.fmtDuration(meeting.durationSecs) + " · " + Meetings.fmtWords(meeting.words),
+      notify(strings.t("notify.saved"), meeting.title + " · " + Meetings.fmtDuration(meeting.durationSecs) + " · " + Meetings.fmtWords(meeting.words),
         "low", ["open"], meeting)
       if (settings.autoSummarize) summarize(meeting.id)
     }, 1900 * 1000)
@@ -128,8 +131,8 @@ Item {
     run(["start", name], function(ok, out, err) {
       if (!ok) {
         root.pendingStart = null
-        root.lastError = err || "The recorder couldn't start"
-        notify("Couldn't start recording", root.lastError, "normal", [])
+        root.lastError = err || strings.t("notify.startFailedBody")
+        notify(strings.t("notify.startFailed"), root.lastError, "normal", [])
       } else if (settings.autoOpenLive !== false) {
         root.openLive()
       }
@@ -140,32 +143,32 @@ Item {
   function stop() {
     if (!active) return
     if (notesBusy || notesQueued !== null) { stopAfterNotes = true; return }  // notes reach the recorder first
-    run(["stop"], reportFailure("stop"), 600 * 1000)
+    run(["stop"], reportFailure("notify.stopFailed"), 600 * 1000)
   }
-  function pause() { if (meetingState === "recording") run(["pause"], reportFailure("pause")) }
-  function resume() { if (meetingState === "paused") run(["resume"], reportFailure("resume")) }
+  function pause() { if (meetingState === "recording") run(["pause"], reportFailure("notify.pauseFailed")) }
+  function resume() { if (meetingState === "paused") run(["resume"], reportFailure("notify.resumeFailed")) }
   function togglePause() { if (meetingState === "paused") resume(); else pause() }
   function toggle(title) { if (active) stop(); else start(title) }
 
-  function reportFailure(verb) {
-    return function(ok, out, err) { if (!ok) notify("Couldn't " + verb + " the meeting", err, "normal", []) }
+  function reportFailure(key) {
+    return function(ok, out, err) { if (!ok) notify(strings.t(key), err, "normal", []) }
   }
 
   // Opens the meeting in the Meetings app (the web viewer).
   function openViewer(id) {
-    run(["view", id || "last"], function(ok, out, err) { if (!ok) notify("Couldn't open the meeting", err, "normal", []) })
+    run(["view", id || "last"], function(ok, out, err) { if (!ok) notify(strings.t("notify.openFailed"), err, "normal", []) })
   }
   function openNotes(meeting) { openViewer(meeting.id) }
 
   // The Meetings app (the web viewer): the list, or one meeting with openViewer().
   function openApp() {
-    run(["recorder-window"], function(ok, out, err) { if (!ok) notify("Couldn't open Meetings", err, "normal", []) })
+    run(["recorder-window"], function(ok, out, err) { if (!ok) notify(strings.t("notify.openAppFailed"), err, "normal", []) })
   }
   function openRecorder() { openApp() }
   function dismissFinished() { justFinished = null }
 
   function openLive() {
-    run(["live-window"], function(ok, out, err) { if (!ok) notify("Couldn't open live transcript", err, "normal", []) })
+    run(["live-window"], function(ok, out, err) { if (!ok) notify(strings.t("notify.openLiveFailed"), err, "normal", []) })
   }
 
   function openSummary(meeting) {
@@ -184,8 +187,8 @@ Item {
 
   function copyTranscript(meeting) {
     run(["copy", meeting.id], function(ok, out, err) {
-      if (ok) notify("Transcript copied", meeting.title, "low", [])
-      else notify("Couldn't copy the transcript", err, "normal", [])
+      if (ok) notify(strings.t("notify.copied"), meeting.title, "low", [])
+      else notify(strings.t("notify.copyFailed"), err, "normal", [])
     })
   }
 
@@ -195,8 +198,8 @@ Item {
     run(["summarize", id, notesDir], function(ok, out, err) {
       root.summarizingId = ""
       refreshRecent()
-      if (!ok) { notify("Summary failed", err, "normal", []); return }
-      notify("Meeting summary ready", out.trim().split("/").slice(-2, -1)[0] || "Meeting", "low", ["open-summary"], { summary: out.trim() })
+      if (!ok) { notify(strings.t("notify.summaryFailed"), err, "normal", []); return }
+      notify(strings.t("notify.summaryReady"), out.trim().split("/").slice(-2, -1)[0] || "Meeting", "low", ["open-summary"], { summary: out.trim() })
     }, 600 * 1000)
   }
 
@@ -219,7 +222,7 @@ Item {
 
   function deleteMeeting(meeting) {
     run(["delete", meeting.id], function(ok, out, err) {
-      if (!ok) notify("Couldn't delete the recording", err, "normal", [])
+      if (!ok) notify(strings.t("notify.deleteFailed"), err, "normal", [])
       refreshRecent()
     })
   }
@@ -227,7 +230,7 @@ Item {
   function fixAudio(action) {
     if (!action) return
     run([action], function(ok, out, err) {
-      if (!ok) notify("Couldn't fix audio", err, "normal", [])
+      if (!ok) notify(strings.t("notify.fixAudioFailed"), err, "normal", [])
       refreshAudio()
     })
   }
@@ -320,8 +323,8 @@ Item {
       if (root.pendingStart && !root.active) {
         root.pendingStart = null
         root.refreshAudio()
-        root.lastError = "The recorder didn't start. Run `meetings record` in a terminal to see why."
-        root.notify("Recording didn't start", root.lastError, "normal", [])
+        root.lastError = strings.t("notify.didNotStartBody")
+        root.notify(strings.t("notify.didNotStart"), root.lastError, "normal", [])
       }
     }
   }
@@ -355,8 +358,12 @@ Item {
     onFileChanged: reload()
     onLoaded: {
       var p = root.parseJson(text())
-      if (p && p.id && !(root.processing && root.processing.id === p.id)) root.processing = { id: p.id, title: p.title, announced: true }
-      else if (!(p && p.id)) root.announcedDone()
+      if (!(p && p.id)) { root.announcedDone(); return }
+      var done = Number(p.done) || 0, total = Number(p.total) || 0
+      if (!(root.processing && root.processing.id === p.id))
+        root.processing = { id: p.id, title: p.title, announced: true, done: done, total: total }
+      else if (root.processing.done !== done || root.processing.total !== total)
+        root.processing = Object.assign({}, root.processing, { done: done, total: total })
     }
     onLoadFailed: root.announcedDone()
   }
@@ -401,6 +408,17 @@ Item {
     repeat: true
     onTriggered: root.refreshAudio()
   }
+
+  // Voxtype records; `meetings follow` mirrors its running meeting into state.json
+  // and the library, and imports and processes each one when it ends. Another
+  // shell's follower makes this one wait its turn.
+  Process {
+    id: follower
+    command: [root.helper, "follow"]
+    running: true
+    onRunningChanged: if (!running) followerRestart.start()
+  }
+  Timer { id: followerRestart; interval: 1000; onTriggered: follower.running = true }
 
   // Meters before recording starts: only while the popup is open.
   Process {

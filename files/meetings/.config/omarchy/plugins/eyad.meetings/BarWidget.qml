@@ -16,16 +16,24 @@ BarWidget {
   id: root
   moduleName: "eyad.meetings"
 
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
   readonly property var service: bar && bar.shell ? bar.shell.serviceFor(moduleName) : null
   readonly property var info: service ? service.info : ({ text: "", tooltip: "Meetings", active: false, state: "idle", icon: Meetings.barIcon("idle") })
   readonly property bool recording: !!service && service.active
   readonly property bool paused: info.state === "paused"
 
+  // "Transcribing 120/387" once the pieces are counted.
+  readonly property var progress: service && service.processing && service.processing.total > 0 ? service.processing : null
+  readonly property string transcribingText: progress
+    ? strings.t("bar.transcribingProgress").arg(Commons.I18n.formatNumber(progress.done)).arg(Commons.I18n.formatNumber(progress.total))
+    : strings.t("bar.transcribing")
+
   // While recording the pill is the compact view: clock and one level glyph for
   // each side (your microphone, then the computer audio).
   readonly property string barText: {
     if (vertical || info.state === "idle") return info.icon
-    if (info.state === "processing") return info.icon + "  Transcribing…"
+    if (info.state === "processing") return info.icon + "  " + root.transcribingText
     var lv = service ? service.levels : { mic: 0, system: 0 }
     var waves = info.state === "recording" ? "  " + Meetings.levelGlyph(lv.mic) + Meetings.levelGlyph(lv.system) : ""
     return info.icon + "  " + info.text + waves
@@ -109,6 +117,7 @@ BarWidget {
     height: Math.max(meterLabel.implicitHeight, Style.space(8))
     Text {
       id: meterLabel
+      textFormat: Text.PlainText
       width: Style.space(112)
       anchors.verticalCenter: parent.verticalCenter
       text: meter.label
@@ -128,7 +137,7 @@ BarWidget {
         radius: parent.radius
         color: meter.tone
         width: parent.width * Math.min(1, meter.level * 1.6)
-        Behavior on width { NumberAnimation { duration: 90 } }
+        Behavior on width { NumberAnimation { duration: Style.duration(90); easing.type: Easing.OutCubic } }
       }
     }
   }
@@ -185,9 +194,10 @@ BarWidget {
 
             Text {
               id: headerTitle
+              textFormat: Text.PlainText
               anchors.left: parent.left
               anchors.verticalCenter: parent.verticalCenter
-              text: "Meetings"
+              text: strings.t("header.title")
               color: root.fg
               font.family: root.fontFamily
               font.pixelSize: Style.font.title
@@ -200,17 +210,17 @@ BarWidget {
               PanelActionButton {
                 anchors.verticalCenter: parent.verticalCenter
                 iconText: ""
-                tooltipText: "Open the notes folder"
+                tooltipText: strings.t("header.openFolder")
                 foreground: root.dim
                 fontSize: Style.font.bodySmall
                 onClicked: { root.service.openFolder(); root.close() }
               }
               Button {
                 id: appButton
-                text: "Open app ↗"
+                text: strings.t("header.openApp")
                 foreground: root.fg
                 accent: Commons.Color.accent
-                tooltipText: "All meetings, playback, editing and Claude"
+                tooltipText: strings.t("header.openAppTooltip")
                 onClicked: { root.service.openApp(); root.close() }
               }
             }
@@ -234,9 +244,10 @@ BarWidget {
               }
             }
             Text {
+              textFormat: Text.PlainText
               width: parent.width
               visible: root.suggestion !== ""
-              text: titleField.text === root.suggestion ? "From your calendar (Akiflow)" : "Calendar: " + root.suggestion + " · click to use"
+              text: titleField.text === root.suggestion ? strings.t("new.fromCalendar") : strings.t("new.calendarSuggestion").arg(root.suggestion)
               color: root.faint
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
@@ -253,16 +264,16 @@ BarWidget {
               spacing: Style.space(4)
               topPadding: Style.space(2)
               bottomPadding: Style.space(2)
-              Meter { label: "Microphone"; tone: root.micColor; level: root.service ? root.service.levels.mic : 0 }
-              Meter { label: "Computer audio"; tone: root.callColor; level: root.service ? root.service.levels.system : 0 }
+              Meter { label: strings.t("new.microphone"); tone: root.micColor; level: root.service ? root.service.levels.mic : 0 }
+              Meter { label: strings.t("new.computerAudio"); tone: root.callColor; level: root.service ? root.service.levels.system : 0 }
             }
             Button {
-              text: "Record    ⏎"
+              text: strings.t("new.record")
               iconText: ""
               foreground: Commons.Color.urgent
               accent: Commons.Color.urgent
               bordered: true
-              tooltipText: "Start recording (Enter)"
+              tooltipText: strings.t("new.recordTooltip")
               onClicked: root.startFromField()
             }
           }
@@ -294,15 +305,17 @@ BarWidget {
                   radius: width / 2
                   color: root.paused ? root.amber : Commons.Color.urgent
                   SequentialAnimation on opacity {
-                    running: root.popupOpen && root.info.state === "recording"
+                    // A slow breath while recording; still when animations are off.
+                    running: root.popupOpen && root.info.state === "recording" && Style.duration(700) > 0
                     loops: Animation.Infinite
-                    NumberAnimation { to: 0.25; duration: 700; easing.type: Easing.InOutQuad }
-                    NumberAnimation { to: 1; duration: 700; easing.type: Easing.InOutQuad }
+                    NumberAnimation { to: 0.25; duration: Style.duration(700); easing.type: Easing.OutCubic }
+                    NumberAnimation { to: 1; duration: Style.duration(700); easing.type: Easing.OutCubic }
                     onRunningChanged: if (!running) liveDot.opacity = 1
                   }
                 }
                 Text {
                   id: liveTitle
+                  textFormat: Text.PlainText
                   anchors.left: liveDot.right
                   anchors.leftMargin: Style.space(8)
                   anchors.right: liveClock.left
@@ -317,6 +330,7 @@ BarWidget {
                 }
                 Text {
                   id: liveClock
+                  textFormat: Text.PlainText
                   anchors.right: parent.right
                   anchors.verticalCenter: parent.verticalCenter
                   text: (root.paused ? "  " : "") + root.info.text
@@ -327,8 +341,8 @@ BarWidget {
                 }
               }
 
-              Meter { label: "You"; tone: root.micColor; level: root.service ? root.service.levels.mic : 0 }
-              Meter { label: "Call audio"; tone: root.callColor; level: root.service ? root.service.levels.system : 0 }
+              Meter { label: strings.t("live.you"); tone: root.micColor; level: root.service ? root.service.levels.mic : 0 }
+              Meter { label: strings.t("live.callAudio"); tone: root.callColor; level: root.service ? root.service.levels.system : 0 }
 
               // The latest caption the recorder heard.
               Rectangle {
@@ -339,10 +353,11 @@ BarWidget {
                 color: Util.alpha(Commons.Color.background, 0.55)
                 Text {
                   id: captionText
+                  textFormat: Text.PlainText
                   anchors.fill: parent
                   anchors.margins: Style.space(7)
                   readonly property var line: root.service && root.service.liveLines.length ? root.service.liveLines[root.service.liveLines.length - 1] : null
-                  text: line ? (line.source === "system" ? "Call: " : "You: ") + line.text : ""
+                  text: line ? strings.t(line.source === "system" ? "live.captionCall" : "live.captionYou").arg(line.text) : ""
                   color: root.dim
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.caption
@@ -356,14 +371,14 @@ BarWidget {
               Row {
                 spacing: Style.space(6)
                 Button {
-                  text: root.paused ? "Resume" : "Pause"
+                  text: root.paused ? strings.t("live.resume") : strings.t("live.pause")
                   iconText: root.paused ? "" : ""
                   foreground: root.fg
                   tooltipText: "Space"
                   onClicked: root.service.togglePause()
                 }
                 Button {
-                  text: "Stop and save"
+                  text: strings.t("live.stop")
                   iconText: ""
                   foreground: Commons.Color.urgent
                   accent: Commons.Color.urgent
@@ -372,9 +387,9 @@ BarWidget {
                   onClicked: { root.stopRecording(); root.close() }
                 }
                 Button {
-                  text: "Live ↗"
+                  text: strings.t("live.openLive")
                   foreground: root.fg
-                  tooltipText: "Captions, suggested questions and notes in the app"
+                  tooltipText: strings.t("live.openLiveTooltip")
                   onClicked: { root.service.openLive(); root.close() }
                 }
               }
@@ -406,8 +421,9 @@ BarWidget {
                   onTextChanged: if (activeFocus) notesSave.restart()
                   Keys.onEscapePressed: root.close()
                   Text {
+                    textFormat: Text.PlainText
                     visible: !notesEdit.text && !notesEdit.activeFocus
-                    text: "Quick notes, stamped with the time…"
+                    text: strings.t("live.notesPlaceholder")
                     color: root.faint
                     font: notesEdit.font
                   }
@@ -435,6 +451,7 @@ BarWidget {
               spacing: Style.space(6)
 
               Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: root.service && root.service.processing ? root.service.processing.title : ""
                 color: root.fg
@@ -451,22 +468,30 @@ BarWidget {
                 color: Util.alpha(root.fg, 0.08)
                 clip: true
                 Rectangle {
-                  width: parent.width * 0.3
+                  id: procFill
+                  // The share of pieces transcribed; a sweep until they are counted.
+                  width: root.progress ? parent.width * Math.min(1, root.progress.done / root.progress.total) : parent.width * 0.3
                   height: parent.height
                   radius: parent.radius
                   color: Commons.Color.accent
+                  Behavior on width { NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
+                  Binding { target: procFill; property: "x"; value: 0; when: !!root.progress }
                   NumberAnimation on x {
-                    running: root.popupOpen && procTrack.visible
+                    // Constant motion, so linear; with animations off the bar rests.
+                    running: !root.progress && root.popupOpen && procTrack.visible && Style.duration(1400) > 0
                     from: -procTrack.width * 0.3
                     to: procTrack.width
-                    duration: 1400
+                    duration: Style.duration(1400)
                     loops: Animation.Infinite
                   }
                 }
               }
               Text {
+                textFormat: Text.PlainText
                 width: parent.width
-                text: "Saved. Telling speakers apart and transcribing; you'll get a notification."
+                text: root.progress
+                  ? strings.t("processing.progress").arg(Commons.I18n.formatNumber(root.progress.done)).arg(Commons.I18n.formatNumber(root.progress.total))
+                  : strings.t("processing.body")
                 color: root.dim
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.caption
@@ -497,6 +522,7 @@ BarWidget {
                 height: readyTitle.implicitHeight
                 Text {
                   id: readyTitle
+                  textFormat: Text.PlainText
                   anchors.left: parent.left
                   anchors.right: dismiss.left
                   anchors.rightMargin: Style.space(8)
@@ -512,20 +538,21 @@ BarWidget {
                   anchors.right: parent.right
                   anchors.verticalCenter: parent.verticalCenter
                   iconText: ""
-                  tooltipText: "Dismiss"
+                  tooltipText: strings.t("ready.dismiss")
                   foreground: root.dim
                   fontSize: Style.font.caption
                   onClicked: root.service.dismissFinished()
                 }
               }
               Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: {
                   var m = ready.meeting
                   if (!m) return ""
-                  var parts = ["Ready", Meetings.fmtDuration(m.durationSecs), Meetings.fmtWords(m.words)]
-                  if (m.speakers && m.speakers.length) parts.push(m.speakers.length + (m.speakers.length === 1 ? " speaker" : " speakers"))
-                  if (m.unnamed) parts.push(m.unnamed === 1 ? "a speaker needs a name" : m.unnamed + " speakers need names")
+                  var parts = [strings.t("ready.ready"), Meetings.fmtDuration(m.durationSecs), Meetings.fmtWords(m.words)]
+                  if (m.speakers && m.speakers.length) parts.push(strings.tn("ready.speakers", m.speakers.length).arg(Commons.I18n.formatNumber(m.speakers.length)))
+                  if (m.unnamed) parts.push(strings.tn("ready.unnamed", m.unnamed).arg(Commons.I18n.formatNumber(m.unnamed)))
                   return parts.join(" · ")
                 }
                 color: root.dim
@@ -536,19 +563,19 @@ BarWidget {
               Row {
                 spacing: Style.space(6)
                 Button {
-                  text: "Open"
+                  text: strings.t("ready.open")
                   foreground: root.fg
                   accent: Commons.Color.accent
                   selected: true
                   onClicked: { root.service.openViewer(ready.meeting.id); root.service.dismissFinished(); root.close() }
                 }
                 Button {
-                  text: ready.meeting && ready.meeting.hasSummary ? "Summary" : "Summarize"
+                  text: ready.meeting && ready.meeting.hasSummary ? strings.t("ready.summary") : strings.t("ready.summarize")
                   foreground: root.fg
                   onClicked: root.service.openSummary(ready.meeting)
                 }
                 Button {
-                  text: "Copy"
+                  text: strings.t("ready.copy")
                   foreground: root.fg
                   onClicked: root.service.copyTranscript(ready.meeting)
                 }
@@ -575,6 +602,7 @@ BarWidget {
 
                 Text {
                   id: issueText
+                  textFormat: Text.PlainText
                   anchors.left: parent.left
                   anchors.right: issueButton.visible ? issueButton.left : parent.right
                   anchors.rightMargin: Style.space(8)
@@ -599,6 +627,7 @@ BarWidget {
           }
 
           Text {
+            textFormat: Text.PlainText
             visible: !!root.service && root.service.lastError !== "" && !root.recording
             width: parent.width
             text: root.service ? root.service.lastError : ""
@@ -609,9 +638,10 @@ BarWidget {
           }
 
           Text {
+            textFormat: Text.PlainText
             visible: !root.service
             width: parent.width
-            text: "The Meetings service is not running"
+            text: strings.t("service.missing")
             color: root.dim
             font.family: root.fontFamily
             font.pixelSize: Style.font.body
@@ -619,12 +649,13 @@ BarWidget {
 
           // ---- Audio sources, when nothing is wrong
           Text {
+            textFormat: Text.PlainText
             visible: !!root.service && !!root.service.audio && root.service.issues.length === 0 && !!root.service.audio.mic
             width: parent.width
             text: {
               var a = root.service ? root.service.audio : null
               if (!a || !a.mic) return ""
-              return "  " + Meetings.shortDevice(a.mic.description) + "      " + (a.output ? Meetings.shortDevice(a.output.description) : "default output")
+              return "  " + Meetings.shortDevice(a.mic.description) + "      " + (a.output ? Meetings.shortDevice(a.output.description) : strings.t("audio.defaultOutput"))
             }
             color: root.faint
             font.family: root.fontFamily
@@ -640,8 +671,9 @@ BarWidget {
             height: recentLabel.implicitHeight
             Text {
               id: recentLabel
+              textFormat: Text.PlainText
               anchors.left: parent.left
-              text: "RECENT"
+              text: strings.t("recent.title")
               color: root.dim
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
@@ -649,8 +681,10 @@ BarWidget {
               font.letterSpacing: 0.8
             }
             Text {
+              textFormat: Text.PlainText
               anchors.right: parent.right
-              text: (root.service ? root.service.recent.length : 0) + " meetings"
+              readonly property int count: root.service ? root.service.recent.length : 0
+              text: strings.tn("recent.count", count).arg(Commons.I18n.formatNumber(count))
               color: root.faint
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
@@ -660,7 +694,7 @@ BarWidget {
           TextField {
             id: librarySearch
             width: parent.width
-            placeholderText: "Search meetings…"
+            placeholderText: strings.t("recent.search")
             foreground: root.fg
             font.family: root.fontFamily
             Keys.onPressed: function(event) {
@@ -673,9 +707,10 @@ BarWidget {
           }
 
           Text {
+            textFormat: Text.PlainText
             visible: !!root.service && root.library.length === 0
             width: parent.width
-            text: librarySearch.text.trim() ? "No matching meetings" : "Your recordings and imported audio/video appear here."
+            text: librarySearch.text.trim() ? strings.t("recent.noMatch") : strings.t("recent.empty")
             wrapMode: Text.WordWrap
             color: root.faint
             font.family: root.fontFamily
@@ -726,6 +761,7 @@ BarWidget {
                 spacing: Style.space(3)
 
                 Text {
+                  textFormat: Text.PlainText
                   width: parent.width
                   text: row.modelData.title
                   color: root.fg
@@ -735,11 +771,13 @@ BarWidget {
                   elide: Text.ElideRight
                 }
                 Text {
+                  textFormat: Text.PlainText
                   width: parent.width
-                  text: row.live ? "Recording now"
-                    : row.transcribing ? Meetings.fmtWhen(Meetings.parseTime(row.modelData.startedAt), root.service.nowMs) + " · transcribing…"
-                    : row.summarizing ? Meetings.meetingMeta(row.modelData, root.service.nowMs) + " · summarizing…"
-                    : Meetings.meetingMeta(row.modelData, root.service.nowMs) + (row.modelData.review ? " · " + row.modelData.review + " to check" : "")
+                  text: row.live ? strings.t("row.recordingNow")
+                    : row.transcribing ? strings.t("row.transcribing").arg(Meetings.fmtWhen(Meetings.parseTime(row.modelData.startedAt), root.service.nowMs))
+                    : row.summarizing ? strings.t("row.summarizing").arg(Meetings.meetingMeta(row.modelData, root.service.nowMs))
+                    : row.modelData.review ? strings.t("row.toCheck").arg(Meetings.meetingMeta(row.modelData, root.service.nowMs)).arg(Commons.I18n.formatNumber(row.modelData.review))
+                    : Meetings.meetingMeta(row.modelData, root.service.nowMs)
                   color: row.live ? Commons.Color.urgent : root.faint
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.caption
@@ -778,7 +816,7 @@ BarWidget {
                 PanelActionButton {
                   visible: row.hasSpeech
                   iconText: row.summarizing ? "" : (row.modelData.hasSummary ? "" : "")
-                  tooltipText: row.summarizing ? "Summarizing…" : row.modelData.hasSummary ? "Open summary" : "Summarize with Claude"
+                  tooltipText: row.summarizing ? strings.t("row.summarizingTooltip") : row.modelData.hasSummary ? strings.t("row.openSummary") : strings.t("row.summarizeWithClaude")
                   foreground: row.modelData.hasSummary ? Commons.Color.accent : root.dim
                   fontSize: Style.font.bodySmall
                   onClicked: {
@@ -790,14 +828,14 @@ BarWidget {
                 PanelActionButton {
                   visible: row.hasSpeech
                   iconText: ""
-                  tooltipText: "Copy transcript"
+                  tooltipText: strings.t("row.copyTranscript")
                   foreground: root.dim
                   fontSize: Style.font.bodySmall
                   onClicked: root.service.copyTranscript(row.modelData)
                 }
                 PanelActionButton {
                   iconText: ""
-                  tooltipText: row.confirming ? "Click again to delete the recording (notes files stay)" : "Delete recording"
+                  tooltipText: row.confirming ? strings.t("row.deleteConfirm") : strings.t("row.delete")
                   foreground: row.confirming ? Commons.Color.urgent : root.faint
                   fontSize: Style.font.bodySmall
                   onClicked: {
@@ -815,8 +853,9 @@ BarWidget {
           }
 
           Text {
+            textFormat: Text.PlainText
             width: parent.width
-            text: root.recording ? "space pause · s stop · esc close" : "enter record · esc close · right-click the bar icon to record instantly"
+            text: root.recording ? strings.t("hint.recording") : strings.t("hint.idle")
             color: root.faint
             font.family: root.fontFamily
             font.pixelSize: Style.font.caption
