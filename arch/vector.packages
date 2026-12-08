@@ -14,7 +14,6 @@ grok-bot
 grok-cli
 helium-browser-bin
 herdr-app
-herdr-core
 hermes-desktop
 ibus
 intel-ucode
@@ -46,4 +45,5 @@ voicestudio-bin
 watchit-rs-bin
 webos-dev-manager-bin
 wechat-bin
+yogurt
 zoom
