@@ -31,10 +31,10 @@ Nothing here can be switched from a session; check what can be checked:
 - On an Arch machine, build its own configs for real:
   `nix build --no-link '.#homeConfigurations."eyad@<host>".activationPackage'`.
 - New files must be known to git (`git add -N`) or the flake can't see them.
-- Standalone apps/plugins (`omarchy-tv`, `omarchy-tv-remote`, `omarchy-meetplanner`,
+- Standalone apps/plugins (`omarchy-tv`, `beam-tv`, `omarchy-meetplanner`,
   `omarchy-cava-bar`, `claude-config-backup`) live in sibling `~/dev/<repo>` repos with
   their own test suites and are pulled in via `my.repoFiles` (`modules/home/files.nix`);
-  only personal data (`tv.m3u`, `media/config` + `scenes/`) stays under `files/`.
+  only personal data (`tv.m3u`, `beam/config` + `scenes/`) stays under `files/`.
 - Options that are off by default (`my.secureBoot`, `modules/nixos/ci/buildkite.nix`,
   `my.homelab.*`) are checked by evaluating with them on through `extendModules`.
 
@@ -56,7 +56,7 @@ anything on the Macs, anything needing sudo).
 `<area>: <what's different now>`, lowercase, no full stop, describing the result rather
 than the action: `tv: x swaps the two TVs' windows instantly`, `arch: just switch puts
 the root-owned files in place`. The area is the package, host or module (`tv`, `bar`,
-`hypr`, `media`, `vector`, `arch`, `home-server`, `ci`). Only commit when asked.
+`hypr`, `beam`, `vector`, `arch`, `home-server`, `ci`). Only commit when asked.
 
 ### flake.lock updates
 

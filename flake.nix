@@ -97,8 +97,8 @@
       url = "github:eyadsibai/omarchy-tv";
       flake = false;
     };
-    omarchy-tv-remote = {
-      url = "github:eyadsibai/omarchy-tv-remote";
+    beam-tv = {
+      url = "github:eyadsibai/beam-tv";
       flake = false;
     };
   };

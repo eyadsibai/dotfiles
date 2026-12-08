@@ -572,7 +572,7 @@ let
         "Play on loop") setsid mpv --quiet --loop "$url" >/dev/null 2>&1 & ;;
         "Play on the TV")
           case "$url" in
-            *youtube.com/*|*youtu.be/*) media tv youtube "$url" ;;
+            *youtube.com/*|*youtu.be/*) beam tv youtube "$url" ;;
             *) cast play "$url" ;;
           esac >/dev/null 2>&1 & ;;
         "Download video") ${lib.getExe qdl} video "$url" ;;

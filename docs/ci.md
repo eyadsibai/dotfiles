@@ -15,7 +15,7 @@
 `homelab.yml` boots the homelab in a VM (`tests/homelab.nix`) when the homelab
 modules, the test, `flake.nix` or `flake.lock` change.
 
-Standalone tools split into their own repositories (`omarchy-tv`, `omarchy-tv-remote`,
+Standalone tools split into their own repositories (`omarchy-tv`, `beam-tv`,
 `omarchy-meetplanner`, `omarchy-cava-bar`, `claude-config-backup`) run their unit and
 integration tests in each repo's own `.github/workflows/ci.yml`.
 

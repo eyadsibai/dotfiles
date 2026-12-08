@@ -58,6 +58,22 @@
         "type": "github"
       }
     },
+    "beam-tv": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796759112,
+        "narHash": "sha256-E3Xl1c0a5Lwgb11ihVCNwyS5oaB99B1EDlgx5pIp0XE=",
+        "owner": "eyadsibai",
+        "repo": "beam-tv",
+        "rev": "d326fa437d89ce131155ae6448071a0ec2f58e6f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "eyadsibai",
+        "repo": "beam-tv",
+        "type": "github"
+      }
+    },
     "claude-config-backup": {
       "flake": false,
       "locked": {
@@ -1472,22 +1488,6 @@
         "type": "github"
       }
     },
-    "omarchy-tv-remote": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1796723968,
-        "narHash": "sha256-yXdCvClY+IthFLuT3ZkJVF11pmKqnJlfImnGDexPl7M=",
-        "owner": "eyadsibai",
-        "repo": "omarchy-tv-remote",
-        "rev": "91b55095a552ecca1dd6a5d0b2cee95ec45f5fa6",
-        "type": "github"
-      },
-      "original": {
-        "owner": "eyadsibai",
-        "repo": "omarchy-tv-remote",
-        "type": "github"
-      }
-    },
     "pre-commit": {
       "inputs": {
         "flake-compat": "flake-compat",
@@ -1535,6 +1535,7 @@
     },
     "root": {
       "inputs": {
+        "beam-tv": "beam-tv",
         "claude-config-backup": "claude-config-backup",
         "direnv-instant": "direnv-instant",
         "disko": "disko",
@@ -1549,7 +1550,6 @@
         "omarchy-cava-bar": "omarchy-cava-bar",
         "omarchy-meetplanner": "omarchy-meetplanner",
         "omarchy-tv": "omarchy-tv",
-        "omarchy-tv-remote": "omarchy-tv-remote",
         "sops-nix": "sops-nix",
         "vpn-confinement": "vpn-confinement"
       }

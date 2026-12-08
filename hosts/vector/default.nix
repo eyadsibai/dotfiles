@@ -4,13 +4,13 @@
   my.files = [ "host-vector" ];
 
   # Keep LG Developer Mode's 1000-hour timer reset so sideloaded moonlight-tv never
-  # expires. Quiet no-op until a token is saved (`media devmode fetch` or `set`).
+  # expires. Quiet no-op until a token is saved (`beam devmode fetch` or `set`).
   systemd.user.services.lgtv-devmode-renew = {
     Unit.Description = "Renew the LG TV's Developer Mode session (for Moonlight)";
     Service = {
       Type = "oneshot";
       Environment = "PATH=${config.home.profileDirectory}/bin:/usr/local/bin:/usr/bin";
-      ExecStart = "%h/.local/bin/lgtv devmode renew --quiet";
+      ExecStart = "%h/.local/bin/beam devmode renew --quiet";
     };
   };
   systemd.user.timers.lgtv-devmode-renew = {

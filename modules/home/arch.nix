@@ -36,7 +36,7 @@ let
       inputs.omarchy-meetplanner
       inputs.omarchy-cava-bar
       "${inputs.omarchy-tv}/.config/omarchy/plugins"
-      "${inputs.omarchy-tv-remote}/.config/omarchy/plugins"
+      "${inputs.beam-tv}/.config/omarchy/plugins"
     ]
   );
   shellPluginInputs = builtins.hashString "sha256" (
@@ -70,8 +70,8 @@ in
       src = inputs.claude-config-backup;
     }
     {
-      name = "omarchy-tv-remote";
-      src = inputs.omarchy-tv-remote;
+      name = "beam-tv";
+      src = inputs.beam-tv;
     }
     {
       name = "omarchy-tv";
@@ -89,7 +89,7 @@ in
     }
   ];
 
-  # Shared Omarchy tweaks and personal data (`tv.m3u`, `media/config` + `scenes/`);
+  # Shared Omarchy tweaks and personal data (`tv.m3u`, `beam/config` + `scenes/`);
   # each host adds its own host-<name> package last.
   my.files = [
     "alacritty"
@@ -99,7 +99,7 @@ in
     "kitty"
     "hypr"
     "lazygit"
-    "media"
+    "beam"
     "meetings"
     "nvim"
     "omarchy"

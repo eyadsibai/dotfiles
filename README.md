@@ -66,7 +66,7 @@ flowchart LR
     home["home<br/>shells · CLI · git · ssh · 1Password<br/>newsboat · herdr · mpv"]
   end
 
-  files["files/<br/>Omarchy configs · tv · media · scripts"]
+  files["files/<br/>Omarchy configs · tv · beam · scripts"]
 
   flake --> hosts
   ws & lap & srv & vms --> nixos
@@ -179,12 +179,12 @@ otherwise via `modules/home/files.nix`):
   `uosc` menus, favourites, instant dual-window Hyprland PiP (`tv --pip`, `tv --swap`), weekly
   streak-based pruning/revival (`tv-check`), and the `eyad.tv` bar widget. Only the personal
   playlist (`files/tv/.config/tv/tv.m3u`) stays in this repo.
-- **[omarchy-tv-remote](https://github.com/eyadsibai/omarchy-tv-remote)**: `media`, `lgtv`
+- **[beam-tv](https://github.com/eyadsibai/beam-tv)** (Beam): `beam`, `lgtv`, `androidtv`
   (LG webOS SSAP CLI + computer-vision letter-grid typing + Developer Mode auto-renewal),
   `samsungtv`, `dlna`, `cast` (queue/resume DLNA caster with VA-API/NVENC 4K HEVC transcoding
   and `yt-dlp`), `tv-screen` (wireless 4K@60 extended screen via Sunshine + Moonlight with
-  PipeWire audio routing), and the `eyad.media` bar panel, remote, and caster windows. Personal
-  Sonos IP and scenes stay in `files/media/.config/media/`.
+  PipeWire audio routing), and the `eyad.beam` bar panel, remote, and caster windows. Personal
+  TV/Sonos names and scenes stay in `files/beam/.config/beam/`.
 - **[omarchy-meetplanner](https://github.com/eyadsibai/omarchy-meetplanner)**: WorldTimeBuddy-style
   hour grid and shared working-hours overlap widget (`eyad.meetplanner`) for Elsewhen's cities.
 - **[omarchy-cava-bar](https://github.com/eyadsibai/omarchy-cava-bar)**: MPRIS-gated `cava`

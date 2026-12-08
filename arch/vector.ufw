@@ -3,13 +3,13 @@
 #   <tcp|udp> <port> <from>
 #
 # `just switch` reconciles this list with ufw (scripts/host-system), tagging its own
-# rules with `comment=dotfiles` so Omarchy's rules and `media firewall` stay untouched.
+# rules with `comment=dotfiles` so Omarchy's rules and `beam firewall` stay untouched.
 
 # sshd, for the machines at home, which try this one on the LAN before the tailnet
 # (modules/home/home-lan.nix). Any other network numbered like home's is let in too.
 tcp 22 192.168.8.0/24
 
-# Sunshine, for the LG TV's Moonlight app (`media screen`): pairing, RTSP and A/V streams.
+# Sunshine, for the LG TV's Moonlight app (`beam screen`): pairing, RTSP and A/V streams.
 # Its web UI (47990) stays on localhost only.
 tcp 47984 192.168.8.0/24
 tcp 47989 192.168.8.0/24

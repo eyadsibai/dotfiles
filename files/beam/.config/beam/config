@@ -1,0 +1,5 @@
+# Personal living-room settings (kept in dotfiles; code lives in eyadsibai/beam-tv).
+# Pairing keys are written to ~/.config/beam/keys/ by the tools, not kept here.
+BEAM_TV=living_room
+BEAM_TV_living_room='lg 192.168.8.6 mac=24:e8:53:c6:8d:6c sonos=living_room'
+BEAM_SONOS_living_room=192.168.8.182
