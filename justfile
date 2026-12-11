@@ -21,6 +21,7 @@ switch name=host:
     {{ if home == "true" { "scripts/host-system " + name } else { "true" } }}
     {{nh}} switch . {{target}}{{name}}{{ if home == "true" { " -b hm-backup" } else { "" } }}
     {{ if arch == "true" { "scripts/arch-packages install " + name } else if apt == "true" { "scripts/apt-packages install " + name } else { "true" } }}
+    {{ if arch == "true" { "scripts/omarchy-plugins install || true" } else { "true" } }}
     @{{ if home == "true" { "scripts/repos check || true" } else { "true" } }}
 
 # Pull, get the newest of everything, then switch; the same on every machine, asking at each step (Arch: `omarchy update` too)

@@ -97,10 +97,6 @@
       url = "github:eyadsibai/omarchy-tv";
       flake = false;
     };
-    beam-tv = {
-      url = "github:eyadsibai/beam-tv";
-      flake = false;
-    };
   };
 
   outputs =

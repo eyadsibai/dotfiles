@@ -355,6 +355,8 @@ if $arch; then
     echo "If it offers a reboot at the end, say no: this script offers one when it's done."
     omarchy update || { ask "omarchy update failed. Continue with the follow-up steps?" false || exit 1; }
     [[ $(omarchy-version 2>/dev/null || true) != "$pre_omarchy" ]] && omarchy_updated=true
+    # The plugins whose commands that may just have upgraded (beam-tv-bin)
+    scripts/omarchy-plugins update || echo "A plugin didn't update; see above."
   fi
 
   # 5. Detached links and migrations that touched linked files

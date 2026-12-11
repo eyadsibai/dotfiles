@@ -171,7 +171,7 @@ Omarchy updates can't silently overwrite it or leave it behind:
 
 ## TV, the living room, and standalone plugins
 
-Five self-contained projects live in their own public repositories (`flake = false` inputs in
+Four self-contained projects live in their own public repositories (`flake = false` inputs in
 `flake.nix`, linked live from `~/dev/<repo>` when cloned locally and from the pinned flake input
 otherwise via `modules/home/files.nix`):
 
@@ -179,18 +179,18 @@ otherwise via `modules/home/files.nix`):
   `uosc` menus, favourites, instant dual-window Hyprland PiP (`tv --pip`, `tv --swap`), weekly
   streak-based pruning/revival (`tv-check`), and the `eyad.tv` bar widget. Only the personal
   playlist (`files/tv/.config/tv/tv.m3u`) stays in this repo.
-- **[beam-tv](https://github.com/eyadsibai/beam-tv)** (Beam): `beam`, `lgtv`, `androidtv`
-  (LG webOS SSAP CLI + computer-vision letter-grid typing + Developer Mode auto-renewal),
-  `samsungtv`, `dlna`, `cast` (queue/resume DLNA caster with VA-API/NVENC 4K HEVC transcoding
-  and `yt-dlp`), `tv-screen` (wireless 4K@60 extended screen via Sunshine + Moonlight with
-  PipeWire audio routing), and the `eyad.beam` bar panel, remote, and caster windows. Personal
-  TV/Sonos names and scenes stay in `files/beam/.config/beam/`.
 - **[omarchy-meetplanner](https://github.com/eyadsibai/omarchy-meetplanner)**: WorldTimeBuddy-style
   hour grid and shared working-hours overlap widget (`eyad.meetplanner`) for Elsewhen's cities.
 - **[omarchy-cava-bar](https://github.com/eyadsibai/omarchy-cava-bar)**: MPRIS-gated `cava`
   spectrum visualizer (`eyad.cava`) for the Omarchy bar.
 - **[claude-config-backup](https://github.com/eyadsibai/claude-config-backup)**: `backup-claude-config`
   CLI archiving `~/.claude`, filtered `~/.claude.json`, and `~/.agents` without caches or transcripts.
+
+**[Beam](https://github.com/eyadsibai/beam-tv)** isn't one of them: the commands (`beam`, `lgtv`,
+`cast`, `tv-screen` and the rest) come from the AUR (`beam-tv-bin`, in `arch/common.packages`),
+and the `eyad.beam` bar panel, remote and caster from `omarchy plugin`, which `just switch` runs
+for the plugins in `arch/common.plugins` (`scripts/omarchy-plugins`). Only the TV and Sonos names
+and the scenes stay here, in `files/beam/.config/beam/`.
 
 Editing a file in a cloned one is live at once, like anything under `files/`. Adding,
 moving or removing a file is not: which files get a link is read from the revision

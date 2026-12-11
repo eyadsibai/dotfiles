@@ -10,7 +10,7 @@
     Service = {
       Type = "oneshot";
       Environment = "PATH=${config.home.profileDirectory}/bin:/usr/local/bin:/usr/bin";
-      ExecStart = "%h/.local/bin/beam devmode renew --quiet";
+      ExecStart = "/usr/bin/beam devmode renew --quiet";
     };
   };
   systemd.user.timers.lgtv-devmode-renew = {

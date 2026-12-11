@@ -31,10 +31,12 @@ Nothing here can be switched from a session; check what can be checked:
 - On an Arch machine, build its own configs for real:
   `nix build --no-link '.#homeConfigurations."eyad@<host>".activationPackage'`.
 - New files must be known to git (`git add -N`) or the flake can't see them.
-- Standalone apps/plugins (`omarchy-tv`, `beam-tv`, `omarchy-meetplanner`,
+- Standalone apps/plugins (`omarchy-tv`, `omarchy-meetplanner`,
   `omarchy-cava-bar`, `claude-config-backup`) live in sibling `~/dev/<repo>` repos with
   their own test suites and are pulled in via `my.repoFiles` (`modules/home/files.nix`);
   only personal data (`tv.m3u`, `beam/config` + `scenes/`) stays under `files/`.
+  Beam itself is installed instead: `beam-tv-bin` from the AUR, and its bar plugin
+  through `omarchy plugin` (`arch/common.plugins`, `scripts/omarchy-plugins`).
 - Options that are off by default (`my.secureBoot`, `modules/nixos/ci/buildkite.nix`,
   `my.homelab.*`) are checked by evaluating with them on through `extendModules`.
 

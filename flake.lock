@@ -58,22 +58,6 @@
         "type": "github"
       }
     },
-    "beam-tv": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1796759112,
-        "narHash": "sha256-E3Xl1c0a5Lwgb11ihVCNwyS5oaB99B1EDlgx5pIp0XE=",
-        "owner": "eyadsibai",
-        "repo": "beam-tv",
-        "rev": "d326fa437d89ce131155ae6448071a0ec2f58e6f",
-        "type": "github"
-      },
-      "original": {
-        "owner": "eyadsibai",
-        "repo": "beam-tv",
-        "type": "github"
-      }
-    },
     "claude-config-backup": {
       "flake": false,
       "locked": {
@@ -1535,7 +1519,6 @@
     },
     "root": {
       "inputs": {
-        "beam-tv": "beam-tv",
         "claude-config-backup": "claude-config-backup",
         "direnv-instant": "direnv-instant",
         "disko": "disko",

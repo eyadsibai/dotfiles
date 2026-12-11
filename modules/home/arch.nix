@@ -36,7 +36,6 @@ let
       inputs.omarchy-meetplanner
       inputs.omarchy-cava-bar
       "${inputs.omarchy-tv}/.config/omarchy/plugins"
-      "${inputs.beam-tv}/.config/omarchy/plugins"
     ]
   );
   shellPluginInputs = builtins.hashString "sha256" (
@@ -68,10 +67,6 @@ in
     {
       name = "claude-config-backup";
       src = inputs.claude-config-backup;
-    }
-    {
-      name = "beam-tv";
-      src = inputs.beam-tv;
     }
     {
       name = "omarchy-tv";

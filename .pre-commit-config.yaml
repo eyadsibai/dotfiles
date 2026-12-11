@@ -1,6 +1,6 @@
 # Install with: uvx pre-commit install
 # Shell and Python linters cover the whole repo (excluding upstream snapshots in
-# omarchy-defaults/). Standalone tools (omarchy-tv, beam-tv, omarchy-meetplanner,
+# omarchy-defaults/). Standalone tools (omarchy-tv, omarchy-meetplanner,
 # omarchy-cava-bar, claude-config-backup) carry their own test suites and CI workflows.
 repos:
   - repo: https://github.com/shellcheck-py/shellcheck-py

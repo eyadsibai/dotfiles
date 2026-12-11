@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# The Omarchy shell plugins in arch/common.plugins, kept by `omarchy plugin` as git
+# checkouts in ~/.config/omarchy/plugins rather than linked from here.
+#
+#   install   add the listed plugins this machine doesn't have. `just switch` runs it
+#             after Home Manager, which may only then have unlinked its own copy.
+#             Where a plugin sits on the bar is in the host's shell.json, so this
+#             doesn't enable it. All there: no output.
+#   update    pull the listed ones, showing the changes and asking (`just upgrade`)
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit
+
+cmd=${1:-}
+plugins=$HOME/.config/omarchy/plugins
+failed=0
+
+# The list on fd 3, so the questions `omarchy plugin` asks still read the terminal
+while read -r id url <&3; do
+  [[ -z $id || $id == \#* ]] && continue
+  case $cmd in
+    install)
+      [[ -f $plugins/$id/manifest.json ]] && continue
+      # It ends by telling the shell to look again, which fails with no desktop running
+      # or while the switch is restarting it; the plugin is in place all the same.
+      omarchy plugin add "$url" --yes
+      if [[ ! -f $plugins/$id/manifest.json ]]; then
+        echo "omarchy-plugins: couldn't add $id from $url" >&2
+        failed=1
+      fi
+      ;;
+    update)
+      [[ -d $plugins/$id/.git ]] || continue
+      omarchy plugin update "$id" || failed=1
+      ;;
+    *)
+      echo "usage: omarchy-plugins install|update" >&2
+      exit 2
+      ;;
+  esac
+done 3<arch/common.plugins
+exit "$failed"
