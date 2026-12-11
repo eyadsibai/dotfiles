@@ -61,7 +61,9 @@
       "right": [
         {
           "hidden": [
-            "Grok Bot_status_icon_1"
+            "Grok Bot_status_icon_1",
+            "voxtype",
+            "Claude_status_icon_1"
           ],
           "id": "omarchy.tray",
           "pinned": []
