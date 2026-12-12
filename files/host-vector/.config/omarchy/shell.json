@@ -1,6 +1,6 @@
 {
   "bar": {
-    "background": "opaque",
+    "background": "glassy",
     "layout": {
       "center": [
         {
@@ -60,13 +60,13 @@
       ],
       "right": [
         {
+          "id": "omarchy.tray",
+          "pinned": [],
           "hidden": [
             "Grok Bot_status_icon_1",
             "voxtype",
             "Claude_status_icon_1"
-          ],
-          "id": "omarchy.tray",
-          "pinned": []
+          ]
         },
         {
           "id": "omarchy.camera"
