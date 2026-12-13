@@ -7,6 +7,7 @@
     jetbrains.idea
     zed-editor
     vscode
+    varia # download manager (aria2 underneath) for batches of links
 
     # chat
     slack
