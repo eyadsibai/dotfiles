@@ -43,6 +43,14 @@ let
     "spark"
     "desktop"
   ];
+
+  # These work around the clock, with the laptop asleep and nobody to approve a prompt,
+  # so each has a GitHub key of its own on disk (~/.ssh/<hostname>_github, made by hand
+  # with ssh-keygen and added to the GitHub account; revoke it there)
+  unattendedGitHub = lib.elem hostname [
+    "cachy"
+    "workstation"
+  ];
   forwardedSpace = lib.concatStringsSep " " forwardedHosts;
   forwardedComma = lib.concatStringsSep "," forwardedHosts;
 in
@@ -67,6 +75,19 @@ in
       lib.hm.dag.entryBefore [ "Match host * exec ~/${useLocalAgent}" ] {
         IdentityAgent = ''"${forwardedSocket}"'';
       }
+    );
+    # No agent at all, so a push never waits for an approval
+    settings."Host github.com gist.github.com" = lib.mkIf unattendedGitHub (
+      lib.hm.dag.entryBefore
+        [
+          "Match host * exec ~/${useForwardedAgent}"
+          "Match host * exec ~/${useLocalAgent}"
+        ]
+        {
+          IdentityFile = "~/.ssh/${hostname}_github";
+          IdentitiesOnly = "yes";
+          IdentityAgent = "none";
+        }
     );
     settings."Match originalhost ${forwardedComma} exec ~/${useForwardedAgent}" = lib.mkIf isLinux (
       lib.hm.dag.entryBefore [ "Match originalhost ${forwardedComma} exec ~/${useLocalAgent}" ] {

@@ -246,7 +246,7 @@ name in `modules/home/files.ignore`, or the next switch links it into `~`.
 
 ## Keys live in 1Password
 
-My SSH key isn't on any of these disks. The SSH agent and git authentication go through
+My own SSH key isn't on any of these disks. The SSH agent and git authentication go through
 the 1Password app, with one wrinkle for a machine that's used over SSH:
 
 - **The right agent for the session.** At the desk, SSH asks the local 1Password. Over SSH
@@ -261,8 +261,10 @@ the 1Password app, with one wrinkle for a machine that's used over SSH:
 - **Commits aren't signed.** They were, through 1Password, but signing kept failing when
   its approval prompt couldn't reach the app. The older commits still verify
   (`git log --show-signature`) against the key in `modules/common/signing-key.nix`.
-- **One key is on disk on purpose.** On `cachy`, drover has a key of its own for the
-  workstation, so its unattended jobs never wait on an approval prompt.
+- **Three keys are on disk on purpose**, for work that runs with nobody there to approve a
+  prompt. On `cachy`, drover has a key of its own for the workstation. `cachy` and the
+  workstation each have one for GitHub (`~/.ssh/<hostname>_github`), so agents there can
+  push while the laptop is asleep; it can be revoked on GitHub without touching the rest.
 
 API keys for the shell work the same way: in `modules/home/onepassword.nix` a variable
 holds a 1Password reference (`OPENAI_API_KEY = "op://Private/OpenAI/credential"`), and
