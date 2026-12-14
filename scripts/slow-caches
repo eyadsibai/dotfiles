@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Fetch the big files of a build that only a slow cache has, over many connections.
+# `just switch` runs this first on NixOS: scripts/slow-caches <installable>
+#
+# cache.nixos-cuda.org sends each connection 0.2-0.4 MB/s from home, and Nix opens one
+# per file, so ollama-cuda (1.3 GB) and the NVIDIA driver (550 MB) took hours. Sixteen
+# connections together do several MB/s. The files go into a throwaway binary cache on
+# disk that Nix then substitutes from, so it checks signatures and hashes as usual.
+#
+# Only ever a head start: whatever goes wrong here, Nix fetches the file itself, slowly.
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit
+
+slow=https://cache.nixos-cuda.org
+min_size=$((50 * 1000 * 1000)) # below this one connection will do
+installable=${1:?usage: scripts/slow-caches <installable>}
+
+read -ra substituters < <(nix config show substituters)
+[[ " ${substituters[*]} " == *" $slow"[\ /?]* ]] || exit 0
+
+# What is neither in the store nor built here
+if ! plan=$(nix build --dry-run --no-link "$installable" 2>&1); then
+  echo "slow-caches: couldn't work out what $installable needs; leaving it to Nix." >&2
+  exit 1
+fi
+mapfile -t paths < <(sed -n '/will be fetched/,$ s|^ *\(/nix/store/[^ ]*\)$|\1|p' <<<"$plan")
+((${#paths[@]})) || exit 0
+
+# Kept between runs, so one that was interrupted picks up where it stopped
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/slow-caches
+rm -f "$cache"/*.narinfo
+mkdir -p "$cache/nar" "$cache/info" || exit
+rm -f "$cache"/info/*
+
+for path in "${paths[@]}"; do
+  name=${path#/nix/store/}
+  printf '%s\n' "${name%%-*}"
+done | xargs -P 16 -I{} curl -sfL -m 20 -o "$cache/info/{}" "$slow/{}.narinfo"
+
+field() { sed -n "s/^$1: //p" "$2"; }
+
+# True when another cache has the path: Nix prefers those, and they're fast enough
+elsewhere() {
+  local sub
+  for sub in "${substituters[@]}"; do
+    [[ $sub == "$slow"* || $sub != http* ]] && continue
+    sub=${sub%%\?*}
+    curl -sfL -m 20 -o /dev/null "${sub%/}/$1.narinfo" && return 0
+  done
+  return 1
+}
+
+fetched=()
+for path in "${paths[@]}"; do
+  name=${path#/nix/store/}
+  hash=${name%%-*}
+  info=$cache/info/$hash
+  [[ -s $info ]] || continue
+  size=$(field FileSize "$info")
+  ((${size:-0} >= min_size)) || continue
+  elsewhere "$hash" && continue
+
+  url=$(field URL "$info")
+  file=${url%%\?*}
+  file=nar/${file##*/}
+  echo "slow-caches: ${name#*-} ($((size / 1000000)) MB)"
+  if nix run --inputs-from . nixpkgs#aria2 -- --dir="$cache" --out="$file" --continue=true \
+    --max-connection-per-server=16 --split=16 --min-split-size=5M --file-allocation=none \
+    --auto-file-renaming=false --max-tries=8 --retry-wait=2 \
+    --console-log-level=warn --summary-interval=0 --download-result=hide "$slow/$url"; then
+    sed "s|^URL: .*|URL: $file|" "$info" >"$cache/$hash.narinfo"
+    fetched+=("$path")
+  else
+    echo "slow-caches: that download failed; leaving it to Nix." >&2
+  fi
+done
+((${#fetched[@]})) || exit 0
+
+# Preferred over the real caches, which supply any dependency still missing. No build
+# jobs: this must never start compiling ollama
+printf 'StoreDir: /nix/store\nPriority: 1\n' >"$cache/nix-cache-info"
+if nix build --no-link --max-jobs 0 --extra-substituters "file://$cache?priority=1" "${fetched[@]}"; then
+  rm -rf "$cache"
+else
+  # Not resumed next time: a bad file would fail the same way again
+  rm -rf "$cache"
+  echo "slow-caches: Nix didn't accept the files; it will fetch them itself." >&2
+  exit 1
+fi

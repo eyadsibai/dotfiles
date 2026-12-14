@@ -378,7 +378,7 @@ day needs:
 
 | Command | Does |
 |---|---|
-| `just switch [host]` | build, show the package diff, activate; on Arch also the two root-owned files, and any firewall rule `arch/<host>.ufw` or package `arch/<host>.packages` lists that's missing |
+| `just switch [host]` | build, show the package diff, activate; on NixOS it first fetches the big files only the slow CUDA cache has over many connections (`scripts/slow-caches`); on Arch also the two root-owned files, and any firewall rule `arch/<host>.ufw` or package `arch/<host>.packages` lists that's missing |
 | `just upgrade` | pull, the newest of everything, then switch, commit and reboot if the kernel changed, asking before each (`scripts/upgrade`) |
 | `just build [host]` | build and show the diff only |
 | `just boot [host]` | NixOS: activate on next boot, for desktop or login changes |

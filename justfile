@@ -6,6 +6,7 @@ arch := path_exists("/etc/arch-release")
 home := if os() == "macos" { "false" } else if path_exists("/etc/NIXOS") == "true" { "false" } else { "true" }
 # Ubuntu (spark), where Nix installs my programs and apt only what's in apt/<host>.packages
 apt := path_exists("/usr/bin/apt-get")
+nixos := path_exists("/etc/NIXOS")
 # `nh os` on NixOS, `nh darwin` on macOS, `nh home` where Home Manager is on its own
 nh := if os() == "macos" { "nh darwin" } else if home == "true" { "nh home" } else { "nh os" }
 # nh names a NixOS/macOS host with -H, a Home Manager configuration with -c
@@ -19,6 +20,7 @@ default:
 switch name=host:
     {{ if arch == "true" { "scripts/omarchy-links guard" } else { "true" } }}
     {{ if home == "true" { "scripts/host-system " + name } else { "true" } }}
+    {{ if nixos == "true" { "scripts/slow-caches .#nixosConfigurations." + name + ".config.system.build.toplevel || true" } else { "true" } }}
     {{nh}} switch . {{target}}{{name}}{{ if home == "true" { " -b hm-backup" } else { "" } }}
     {{ if arch == "true" { "scripts/arch-packages install " + name } else if apt == "true" { "scripts/apt-packages install " + name } else { "true" } }}
     {{ if arch == "true" { "scripts/omarchy-plugins install || true" } else { "true" } }}
