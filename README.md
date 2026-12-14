@@ -255,7 +255,9 @@ the 1Password app, with one wrinkle for a machine that's used over SSH:
   app rather than having no key at all. One `Match exec` rule in
   `modules/home/onepassword.nix` decides. Logging in to the workstation, cachy or desktop
   forwards 1Password's agent by its socket: plain `ssh -A` forwards `$SSH_AUTH_SOCK`,
-  which is gnome-keyring's on Omarchy and launchd's on a Mac.
+  which is gnome-keyring's on Omarchy and launchd's on a Mac. Panes in hc and herdr
+  outlive the login that opened them, so SSH in a pane looks for whichever forwarded
+  agent is alive right now.
 - **Commits aren't signed.** They were, through 1Password, but signing kept failing when
   its approval prompt couldn't reach the app. The older commits still verify
   (`git log --show-signature`) against the key in `modules/common/signing-key.nix`.
