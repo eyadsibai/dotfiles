@@ -52,6 +52,8 @@
       "Host aitopatom-tnerd".HostName = "aitopatom-tnerd.gate-delta.ts.net";
       "Host ssh.dev.azure.com vs-ssh.visualstudio.com" = {
         User = "git";
+        # RSA because Azure DevOps accepts only RSA keys for Git over SSH; move to
+        # Ed25519 (or a post-quantum type) once it accepts one
         IdentityFile = "~/.ssh/id_rsa_azure";
         IdentitiesOnly = "yes";
       };
