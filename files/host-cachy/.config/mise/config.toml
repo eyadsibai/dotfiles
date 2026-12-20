@@ -2,6 +2,7 @@
 # and project language SDKs live in each repo's devenv.nix.
 [tools]
 "github:zenbu-labs/terminal-browser" = { version = "latest", version_prefix = "v", strip_components = 1, bin_path = "bin" }
+node = "26.13.1"
 
 [settings]
 minimum_release_age_excludes = ["claude", "codex"]

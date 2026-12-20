@@ -3,12 +3,65 @@
     "layout": {
       "center": [
         {
-          "id": "omarchy.clock",
+          "birthYear": 1985,
           "format": "dddd HH:mm",
           "formatAlt": "d MMMM 'W'ww yyyy",
-          "verticalFormat": "HH\n—\nmm",
-          "birthYear": 1985,
-          "lifeExpectancy": 90
+          "id": "omarchy.clock",
+          "lifeExpectancy": 90,
+          "verticalFormat": "HH\n—\nmm"
+        }
+      ],
+      "centerBegin": [
+        {
+          "id": "omarchy.indicators"
+        }
+      ],
+      "centerEnd": [
+        {
+          "cities": [
+            {
+              "name": "Riyadh",
+              "zone": "Asia/Riyadh"
+            },
+            {
+              "name": "Tokyo",
+              "zone": "Asia/Tokyo"
+            },
+            {
+              "name": "Los Angeles",
+              "zone": "America/Los_Angeles"
+            },
+            {
+              "name": "New York",
+              "zone": "America/New_York"
+            },
+            {
+              "name": "London",
+              "zone": "Europe/London"
+            }
+          ],
+          "id": "omarchy.elsewhen"
+        },
+        {
+          "id": "omarchy.weather"
+        },
+        {
+          "id": "io.github.sonderbydk.omacaffeine"
+        },
+        {
+          "barDisplay": "Icon",
+          "bodyWeightKg": 168,
+          "climate": "Warm",
+          "dailyGoalMl": 5800,
+          "id": "eyad.water",
+          "wakeTime": "09:00"
+        },
+        {
+          "id": "eyad.commute",
+          "provider": "mock"
+        },
+        {
+          "id": "omarchy.system-update"
         }
       ],
       "left": [
@@ -42,15 +95,15 @@
           "id": "flux"
         },
         {
-          "id": "io.github.spencerbull.omapilot",
-          "ttsModel": "kokoro-82m",
-          "ttsVoice": "af_heart",
-          "provider": "builtin",
-          "voiceEnabled": true,
-          "ttsProvider": "kokoro",
-          "webHandoffProvider": "google",
           "builtinModel": "openai-codex::gpt-5.3-codex-spark",
-          "codexModel": ""
+          "codexModel": "",
+          "id": "io.github.spencerbull.omapilot",
+          "provider": "builtin",
+          "ttsModel": "kokoro-82m",
+          "ttsProvider": "kokoro",
+          "ttsVoice": "af_heart",
+          "voiceEnabled": true,
+          "webHandoffProvider": "google"
         },
         {
           "id": "port-forward"
@@ -60,17 +113,17 @@
         },
         {
           "id": "37signals.hey",
-          "openAction": "app",
-          "notify": true
+          "notify": true,
+          "openAction": "app"
         },
         {
-          "id": "news",
-          "type": "command",
           "exec": "newsboat-unread --bar",
+          "id": "news",
           "interval": 60,
           "onClick": "omarchy-launch-or-focus-tui newsboat",
+          "onMiddleClick": "systemctl --user start newsboat-refresh",
           "onRightClick": "omarchy-launch-or-focus-tui newsboat-yt",
-          "onMiddleClick": "systemctl --user start newsboat-refresh"
+          "type": "command"
         },
         {
           "id": "io.github.haripako.teams"
@@ -109,71 +162,25 @@
           "id": "omarchy.power"
         }
       ],
-      "centerBegin": [
-        {
-          "id": "omarchy.indicators"
-        }
-      ],
-      "centerEnd": [
-        {
-          "id": "omarchy.elsewhen",
-          "cities": [
-            {
-              "name": "Riyadh",
-              "zone": "Asia/Riyadh"
-            },
-            {
-              "name": "Tokyo",
-              "zone": "Asia/Tokyo"
-            },
-            {
-              "name": "Los Angeles",
-              "zone": "America/Los_Angeles"
-            },
-            {
-              "name": "New York",
-              "zone": "America/New_York"
-            },
-            {
-              "name": "London",
-              "zone": "Europe/London"
-            }
-          ]
-        },
-        {
-          "id": "omarchy.weather"
-        },
-        {
-          "id": "io.github.sonderbydk.omacaffeine"
-        },
-        {
-          "id": "eyad.water",
-          "bodyWeightKg": 168,
-          "climate": "Warm",
-          "wakeTime": "09:00",
-          "barDisplay": "Icon",
-          "dailyGoalMl": 5800
-        },
-        {
-          "id": "eyad.commute",
-          "provider": "mock"
-        },
-        {
-          "id": "omarchy.system-update"
-        }
-      ],
       "tray": []
     },
     "position": "bottom",
     "transparent": false
   },
+  "dock": {
+    "position": "right",
+    "visibility": "hidden"
+  },
   "idle": {
-    "screensaver": 150,
-    "lock": 300
+    "lock": 300,
+    "screensaver": 150
   },
   "plugins": [
     {
       "id": "next-key"
+    },
+    {
+      "id": "io.voxtype.settings"
     }
   ],
   "version": 1
