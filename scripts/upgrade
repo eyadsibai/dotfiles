@@ -34,38 +34,11 @@
 # commit named after the update. What the pull brought is the other machines' work,
 # already committed, and stays out of them too.
 set -uo pipefail
-# The merge driver's paths (below) are relative to wherever git runs it: made absolute
-# before the cd, so it works from any worktree
-if [[ ${1:-} == --merge-lock && $# -ge 3 ]]; then
-  set -- "$1" "$(realpath -s -- "$2")" "$(realpath -s -- "$3")"
+if [[ ${1:-} == --merge-lock ]]; then
+  # An older deployed driver passes no ancestor. Leave the conflict for Git.
+  exec "$(dirname "$0")/merge-lock" "${@:2}"
 fi
 cd "$(dirname "$0")/.." || exit
-
-# True when $2's flake.lock has newer input timestamps than $1's (returns 1 if
-# older/equal, >=2 on invalid JSON). Comparing [max, sum] of lastModified picks the
-# lock with the newest input and breaks ties by whichever moved more inputs forward.
-lock_newer() {
-  jq -ne --slurpfile a "$1" --slurpfile b "$2" '
-    def score: [.nodes[].locked.lastModified? // 0] | [max // 0, add // 0];
-    ($b[0] | score) > ($a[0] | score)
-  ' >/dev/null
-}
-
-# The git merge driver for flake.lock (.gitattributes; git config sets it up in
-# modules/home/dev.nix, and the pull below passes it too, for a machine not yet
-# switched to that config): keeps whichever side (%A or %B) has the newer flake.lock,
-# and exits non-zero on invalid JSON so git falls back to a normal conflict instead
-# of overwriting it.
-if [[ ${1:-} == --merge-lock ]]; then
-  lock_newer "$2" "$3"
-  rc=$?
-  if ((rc == 0)); then
-    cp "$3" "$2" || exit $?
-  elif ((rc != 1)); then
-    exit "$rc"
-  fi
-  exit 0
-fi
 
 step() { printf '\n\e[1;34m==> %s\e[0m\n' "$*"; }
 ask() { gum confirm "$1" ${2:+--default="$2"}; }
@@ -109,13 +82,16 @@ if [[ -z ${UPGRADE_PULLED:-} ]] && upstream=$(git rev-parse --abbrev-ref '@{upst
     echo "$incoming"
     if ask "Pull them?"; then
       saved_lock=
-      # A dirty flake.lock (e.g. from an uncommitted `nix flake update`) blocks a
-      # fast-forward pull and leaves conflict markers on a stashing rebase. Set it
-      # aside before pulling and keep whichever lock has newer input timestamps.
-      if [[ -f flake.lock && -n $(git status --porcelain -- flake.lock) ]] && ! git diff --quiet HEAD "$upstream" -- flake.lock; then
-        saved_lock=$(mktemp)
-        cp flake.lock "$saved_lock"
-        git checkout HEAD -- flake.lock
+      if ! git diff --quiet HEAD -- flake.lock && ! git diff --quiet HEAD "$upstream" -- flake.lock; then
+        if ! git diff --cached --quiet -- flake.lock || [[ ! -f flake.lock ]]; then
+          echo "Commit or unstage the lockfile change before pulling."
+          exit 1
+        fi
+        saved_lock=$(mktemp -d) || exit 1
+        cp flake.lock "$saved_lock/local" || exit 1
+        git show HEAD:flake.lock >"$saved_lock/base" || exit 1
+        echo "Recovery copy of flake.lock at $saved_lock/local"
+        git restore --worktree -- flake.lock || exit 1
       fi
       self=$(fingerprint scripts/upgrade)
       # With no commits of its own the checkout only fast-forwards, which needs no
@@ -125,7 +101,7 @@ if [[ -z ${UPGRADE_PULLED:-} ]] && upstream=$(git rev-parse --abbrev-ref '@{upst
       # commits of its own it rebases them onto what came in (never a merge commit),
       # said outright rather than left to pull.rebase, which a machine not yet
       # switched to modules/home/dev.nix lacks; the merge driver applies during the
-      # rebase too, so flake.lock conflicts always keep the newer lock.
+      # rebase too, so independent lock changes can be combined.
       if [[ -z $(git rev-list -1 "$upstream..HEAD") ]]; then
         git merge --ff-only "$upstream"
       else
@@ -134,7 +110,7 @@ if [[ -z ${UPGRADE_PULLED:-} ]] && upstream=$(git rev-parse --abbrev-ref '@{upst
         # left exactly as they are) and are marked again after it
         mapfile -d '' -t intent < <(git status --porcelain -z --no-renames | sed -z -n 's/^ A //p')
         ((${#intent[@]})) && git reset -q -- "${intent[@]}"
-        git -c "merge.flake-lock.driver=./scripts/upgrade --merge-lock %A %B" pull --rebase --autostash
+        git -c "merge.flake-lock.driver=./scripts/upgrade --merge-lock %A %B %O" pull --rebase --autostash
         pulled=$?
         ((${#intent[@]})) && git add -N -- "${intent[@]}"
         (exit "$pulled")
@@ -142,20 +118,15 @@ if [[ -z ${UPGRADE_PULLED:-} ]] && upstream=$(git rev-parse --abbrev-ref '@{upst
       pulled=$?
       if [[ -n $saved_lock ]]; then
         if unfinished; then
-          echo "Uncommitted flake.lock was set aside at $saved_lock."
+          echo "Uncommitted flake.lock remains at $saved_lock/local."
         elif ((pulled)); then
-          cp "$saved_lock" flake.lock
-          rm -f "$saved_lock"
+          cp "$saved_lock/local" flake.lock || exit 1
         else
-          if cmp -s "$saved_lock" flake.lock; then
-            :
-          elif lock_newer flake.lock "$saved_lock" 2>/dev/null; then
-            cp "$saved_lock" flake.lock
-            echo "flake.lock: kept newer uncommitted lock over $upstream."
-          else
-            echo "flake.lock: kept newer lock from $upstream (dropped older uncommitted local one)."
+          cp flake.lock "$saved_lock/incoming" || exit 1
+          if ! scripts/merge-lock flake.lock "$saved_lock/local" "$saved_lock/base"; then
+            echo "Pull completed. Local and incoming locks are in $saved_lock."
+            exit 1
           fi
-          rm -f "$saved_lock"
         fi
       fi
       if unfinished; then
@@ -237,67 +208,6 @@ sort_changes() {
       untouched+=("$path")
     fi
   done < <(dirty)
-}
-
-# Direct inputs that flake.lock moved since the run started, as TSV rows:
-#   name \t type \t owner \t repo \t old_rev \t new_rev
-moved_inputs_tsv() {
-  jq -rn --slurpfile old <(git show "$start_head:flake.lock") --slurpfile new flake.lock '
-    def locks: . as $lock
-      | $lock.nodes[$lock.root].inputs | to_entries
-      | map(select(.value | type == "string") | .value = $lock.nodes[.value].locked)
-      | from_entries;
-    ($old[0] | locks) as $was
-    | $new[0] | locks | to_entries[]
-    | select($was[.key] != .value)
-    | [
-        .key,
-        (.value.type // ""),
-        (.value.owner // ""),
-        (.value.repo // ""),
-        ($was[.key].rev // ""),
-        (.value.rev // "")
-      ] | @tsv'
-}
-
-# Build an AGENTS.md-style commit body for moved flake inputs, querying GitHub compare
-# (bounded with a short timeout) for upstream commit subjects and falling back to
-# `<name> <old>..<new>` when offline or for non-GitHub inputs.
-lock_changelog() {
-  local name type owner repo old_rev new_rev short json line first=true
-  local -a gh_cmd=(gh api)
-  command -v timeout >/dev/null && gh_cmd=(timeout 5 gh api)
-  while IFS=$'\t' read -r name type owner repo old_rev new_rev; do
-    [[ -n $name ]] || continue
-    if [[ -n $old_rev && -n $new_rev ]]; then
-      short="$name ${old_rev:0:7}..${new_rev:0:7}"
-    else
-      short="$name"
-    fi
-    line=""
-    if [[ $type == github && -n $owner && -n $repo && -n $old_rev && -n $new_rev ]] && command -v gh >/dev/null; then
-      json=$("${gh_cmd[@]}" "repos/$owner/$repo/compare/$old_rev...$new_rev" 2>/dev/null || true)
-      if [[ -n $json ]]; then
-        line=$(jq -r --arg h "$short" '
-          (.total_commits // (.commits | length)) as $total
-          | ([.commits[]? | select((.parents | length) <= 1) | .commit.message | split("\n")[0]]) as $plain
-          | (if ($plain | length) > 0 then $plain else [.commits[]? | .commit.message | split("\n")[0]] end) as $msgs
-          | if $total == 0 or ($msgs | length) == 0 then
-              $h
-            elif $total == 1 then
-              "\($h): \($msgs[0])"
-            elif $total <= 15 then
-              "\($h) (\($total) commits):\n" + ($msgs[:8] | map("- " + .) | join("\n"))
-            else
-              "\($h) (\($total) commits):\n" + ($msgs[-5:] | map("- " + .) | join("\n"))
-            end
-        ' <<<"$json" 2>/dev/null || true)
-      fi
-    fi
-    $first || echo
-    first=false
-    echo "${line:-$short}"
-  done < <(moved_inputs_tsv)
 }
 
 # "a", "a and b", "a, b and c"
@@ -474,8 +384,8 @@ for path in "${ours[@]}"; do
 done
 if $lock_moved; then
   step "Commit flake.lock"
-  mapfile -t names < <(moved_inputs_tsv | cut -f1)
-  moved=$(lock_changelog)
+  mapfile -t names < <(scripts/lock-changes <(git show "$start_head:flake.lock") flake.lock names)
+  moved=$(scripts/lock-changes <(git show "$start_head:flake.lock") flake.lock)
   if ((${#names[@]})); then subject="flake: update $(join_names "${names[@]}")"; else subject="flake: update inputs"; fi
   printf '%s\n\n%s\n' "$subject" "$moved"
   if ask "Commit it?" false; then

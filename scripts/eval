@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Discover first, so a failed query can never look like a successful empty loop.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case ${1:-all} in
+  all) list=$(nix eval --json .#evalTargets) ;;
+  packages) list=$(nix eval --json ".#packages.${2:?system required}" --apply builtins.attrNames) ;;
+  host) list=$(nix eval --json ".#hostInventory.${2:?host required}" --apply 'h: [ h.target ]') ;;
+  *) exit 2 ;;
+esac
+targets=$(jq -er 'if type == "array" and length > 0 and all(.[]; type == "string" and test("^[a-zA-Z0-9_@.\\\"-]+$"))
+  then .[] else error("invalid or empty target list") end' <<<"$list")
+failed=0
+while IFS= read -r target; do
+  echo "$target"
+  if [[ ${1:-} == packages ]]; then
+    nix build --no-link -L ".#packages.$2.$target" || failed=1
+  elif ! nix eval --raw ".#$target.drvPath" >/dev/null; then
+    echo "FAILED $target" >&2
+    failed=1
+  fi
+done <<<"$targets"
+exit "$failed"

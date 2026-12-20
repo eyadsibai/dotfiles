@@ -4,6 +4,8 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '17 2 * * 6'
 
 permissions:
   contents: read
@@ -21,51 +23,91 @@ jobs:
   eval:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
         with:
           extra_nix_config: access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
-      - name: Evaluate all targets
-        run: |
-          failed=0
-          for attr in $(nix eval --json .#evalTargets | jq -r '.[]'); do
-            echo "::group::eval $attr"
-            if ! nix eval --raw ".#$attr.drvPath"; then
-              echo "::error::Evaluation failed for $attr"
-              failed=1
-            fi
-            echo
-            echo "::endgroup::"
-          done
-          exit "$failed"
+      - run: scripts/eval
+      - run: nix develop -c tests/shell/run
 
-  # The packages in pkgs/ (download hashes go stale when upstream re-releases)
   packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-latest, system: x86_64-linux}
+          - {runner: ubuntu-24.04-arm, system: aarch64-linux}
+          - {runner: macos-15, system: aarch64-darwin}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+        with:
+          extra_nix_config: access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
+      - run: scripts/eval packages "${{ matrix.system }}"
+
+  homes:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
         with:
           extra_nix_config: access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
-      - name: Build pkgs/
+      - run: nix build --no-link -L '.#homeConfigurations."eyad@vector".activationPackage' '.#homeConfigurations."eyad@cachy".activationPackage'
+
+  inventory:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    outputs:
+      hosts: ${{ steps.list.outputs.hosts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+        with:
+          extra_nix_config: access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
+      - id: list
         run: |
-          for p in $(nix eval --json .#packages.x86_64-linux --apply builtins.attrNames | jq -r '.[]'); do
-            echo "::group::$p"
-            nix build --no-link -L ".#packages.x86_64-linux.$p"
-            echo "::endgroup::"
-          done
+          set -eo pipefail
+          hosts=$(nix eval --json .#hostInventory | jq -ce '
+            {"x86_64-linux":"ubuntu-latest","aarch64-linux":"ubuntu-24.04-arm","aarch64-darwin":"macos-15"} as $r
+            | [to_entries[] | {host:.key, runner:($r[.value.system] // error("unknown system")), target:.value.target}]')
+          echo "hosts=$hosts" >> "$GITHUB_OUTPUT"
+
+  full:
+    needs: inventory
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.inventory.outputs.hosts) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+        with:
+          extra_nix_config: access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
+      - name: Build ${{ matrix.host }}
+        env:
+          TARGET: ${{ matrix.target }}
+        run: nix build --no-link -L ".#$TARGET"
 
   format:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
         with:
           extra_nix_config: access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
       - name: Check formatting
@@ -74,10 +116,10 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
         with:
           extra_nix_config: access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
       - name: Lint Nix, shell, and Python files

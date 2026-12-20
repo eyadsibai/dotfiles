@@ -266,26 +266,37 @@
 
       formatter = forAllSystems (system: nixpkgs.legacyPackages.${system}.nixfmt-tree);
 
-      # What `just check` and CI's eval matrix (.github/workflows/check.yml) evaluate,
-      # without building: every configuration above, by the attribute whose derivation
-      # proves it evaluates, and the homelab test. Both read this list, so a new host
-      # is checked without being named anywhere else.
+      # Keep the expensive platform lookup lazy when only target names are needed.
+      hostInventory =
+        let
+          systems =
+            kind:
+            lib.mapAttrs (
+              name: host: {
+                inherit kind;
+                system = host.pkgs.stdenv.hostPlatform.system;
+                target = "${kind}Configurations.${name}.config.system.build.toplevel";
+              }
+            );
+        in
+        systems "nixos" self.nixosConfigurations
+        // systems "darwin" self.darwinConfigurations
+        // lib.mapAttrs' (
+          name: host:
+          lib.nameValuePair (lib.removePrefix "${username}@" name) {
+            kind = "home";
+            system = host.pkgs.stdenv.hostPlatform.system;
+            target = ''homeConfigurations."${name}".activationPackage'';
+          }
+        ) self.homeConfigurations;
+
       evalTargets =
-        map (name: "nixosConfigurations.${name}.config.system.build.toplevel") (
-          lib.attrNames self.nixosConfigurations
-        )
-        ++ map (name: "darwinConfigurations.${name}.config.system.build.toplevel") (
-          lib.attrNames self.darwinConfigurations
-        )
-        ++ map (name: ''homeConfigurations."${name}".activationPackage'') (
-          lib.attrNames self.homeConfigurations
-        )
-        ++ [
-          "checks.x86_64-linux.homelab"
-          "checks.x86_64-linux.home-server-full-eval"
-          "checks.x86_64-linux.workstation-buildkite-eval"
-          "checks.x86_64-linux.arch-caches-sync"
-        ];
+        map (host: host.target) (lib.attrValues self.hostInventory)
+        ++ lib.concatLists (
+          lib.mapAttrsToList (
+            system: checks: map (name: "checks.${system}.${name}") (lib.attrNames checks)
+          ) self.checks
+        );
 
       # Built to test something: `nix build .#checks.x86_64-linux.<name> -L`
       checks.x86_64-linux =
@@ -369,6 +380,8 @@
         default = nixpkgs.legacyPackages.${system}.mkShellNoCC {
           packages = with nixpkgs.legacyPackages.${system}; [
             bashInteractive # macOS ships Bash 3.2; repo scripts use Bash 4+
+            jq
+            python3
             nixfmt
             nixd
             statix

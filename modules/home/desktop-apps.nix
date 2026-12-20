@@ -4,7 +4,7 @@
   home.packages = with pkgs; [
     ghostty
     spotify
-    jetbrains.idea
+    intellij-idea
     zed-editor
     vscode
     varia # download manager (aria2 underneath) for batches of links

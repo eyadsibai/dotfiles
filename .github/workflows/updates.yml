@@ -1,0 +1,44 @@
+name: flake updates
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '21 3 * * 1'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency: flake-updates
+jobs:
+  propose:
+    runs-on: ubuntu-latest
+    if: github.ref_name == github.event.repository.default_branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+        with:
+          extra_nix_config: access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
+      - name: Prepare and check candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          pending=$(gh pr list --json headRefName --jq '.[] | select(.headRefName | startswith("automation/flake-update-")) | .headRefName')
+          if [[ -n $pending ]]; then
+            echo "An update is already awaiting review."
+            exit 0
+          fi
+          nix flake update
+          git diff --quiet -- flake.lock && exit 0
+          scripts/eval
+          scripts/lock-changes <(git show HEAD:flake.lock) flake.lock > "$RUNNER_TEMP/changes"
+          branch="automation/flake-update-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git switch -c "$branch"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'flake: update inputs' -m "$(cat "$RUNNER_TEMP/changes")" -- flake.lock
+          gh auth setup-git
+          git push origin HEAD
+          gh pr create --head "$branch" --title 'flake: update inputs' --body-file "$RUNNER_TEMP/changes"

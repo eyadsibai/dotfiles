@@ -92,7 +92,7 @@ in
 
   config = {
     home.activation.syncExternalRepoRoots = lib.mkIf (config.my.repoFiles != [ ]) (
-      lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
+      lib.hm.dag.entryBetween [ "linkGeneration" ] [ "writeBoundary" ] ''
         run mkdir -p ${lib.escapeShellArg reposStateDir}
         ${lib.concatMapStrings (entry: ''
           if [ -d ${lib.escapeShellArg "${devDir}/${entry.name}"} ]; then

@@ -1,4 +1,2 @@
-# Every machine moves the shared flake.lock, so a pull would keep stopping on it.
-# Home Manager's git config (modules/home/dev.nix) defines this driver: it keeps the
-# newer lock, and Nix re-locks any input flake.nix changed on the next build.
+# Merge independent input changes using the common ancestor.
 flake.lock merge=flake-lock

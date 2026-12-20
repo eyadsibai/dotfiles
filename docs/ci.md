@@ -2,14 +2,17 @@
 
 ## GitHub Actions (always on)
 
-`.github/workflows/check.yml` runs on every push:
+`.github/workflows/check.yml` runs on every push, and every Saturday:
 
-- **eval**: every NixOS, macOS, and Home Manager configuration, the homelab VM test,
-  the full-stage `home-server` evaluation, and the `arch/nix.conf` cache sync check,
-  without building (the runners can't build CUDA or macOS). The list is `evalTargets`
-  in `flake.nix`, the same one `just check` evaluates, so a new host is picked up by itself.
-- **packages**: builds everything in `pkgs/`, so a re-released download with a new
-  hash fails here instead of at the next switch.
+- **eval**: every NixOS, macOS, and Home Manager configuration and every flake check,
+  without building, then the shell regression tests (`tests/shell/run`). The list is
+  `evalTargets` in `flake.nix`, the same one `just check` evaluates, so a new host is
+  picked up by itself.
+- **packages**: builds everything in `pkgs/` on x86 and ARM Linux and Apple Silicon, so
+  a re-released download with a new hash fails here instead of at the next switch.
+- **homes**: builds the Home Manager configurations of vector and cachy.
+- **full**: builds every host in `hostInventory`, only on Saturdays and when started by
+  hand. The largest closures may not fit on a hosted runner.
 - **format & lint**: `nix fmt -- --ci`, `statix`, `deadnix`, `shellcheck`, and `ruff`.
 
 `homelab.yml` boots the homelab in a VM (`tests/homelab.nix`) when the homelab
@@ -19,8 +22,12 @@ Standalone tools split into their own repositories (`omarchy-tv`,
 `omarchy-meetplanner`, `omarchy-cava-bar`, `claude-config-backup`) run their unit and
 integration tests in each repo's own `.github/workflows/ci.yml`.
 
-Inputs are updated by hand (`just upgrade`), not by a scheduled PR: the lock moves
-most days anyway, and the weekly PRs were only ever closed.
+`updates.yml` runs on Mondays: it updates `flake.lock`, evaluates everything, and opens
+a PR listing the upstream commits, unless an earlier one is still open. The repository
+has to allow Actions to create pull requests. GitHub doesn't start `check` by itself on
+a PR opened with the workflow's own token, so run it by hand on the branch before
+merging. `just upgrade` still updates inputs by hand. Dependabot
+(`.github/dependabot.yml`) proposes newer versions of the pinned actions every week.
 
 ## Buildkite on the workstation (opt-in)
 

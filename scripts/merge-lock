@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Merge independent lock nodes. Keep a node's source, revision and hash together."""
+
+import json
+import sys
+from graphlib import TopologicalSorter
+from tempfile import NamedTemporaryFile
+from pathlib import Path
+
+
+def merge(ours, theirs, base):
+    for doc in (ours, theirs, base):
+        if doc.keys() != {"nodes", "root", "version"} or doc["version"] != 7 or doc["root"] not in doc["nodes"]:
+            raise ValueError("unsupported lock structure")
+        if doc["root"] != base["root"]:
+            raise ValueError("root changed")
+
+    nodes = {}
+    for key in sorted(set(ours["nodes"]) | set(theirs["nodes"]) | set(base["nodes"])):
+        a, b, old = (doc["nodes"].get(key) for doc in (ours, theirs, base))
+        if a == old:
+            node = b
+        elif b == old or a == b:
+            node = a
+        else:
+            raise ValueError(f"both sides changed {key}")
+        if node is not None:
+            nodes[key] = node
+
+    # A deletion can strand a dependency added by the other branch, including follows paths.
+    def resolve(ref, seen):
+        if isinstance(ref, str):
+            return nodes[ref]
+        if not isinstance(ref, list) or tuple(ref) in seen:
+            raise ValueError("invalid or cyclic follows")
+        node = nodes[base["root"]]
+        for name in ref:
+            node = resolve(node["inputs"][name], seen | {tuple(ref)})
+        return node
+
+    graph = TopologicalSorter()
+    for key, node in nodes.items():
+        for ref in node.get("inputs", {}).values():
+            resolve(ref, set())
+            if isinstance(ref, str):
+                graph.add(key, ref)
+    graph.prepare()
+    return {**ours, "nodes": nodes}
+
+
+if __name__ == "__main__":
+    try:
+        target, other, ancestor = map(Path, sys.argv[1:])
+        result = merge(*(json.loads(path.read_bytes()) for path in (target, other, ancestor)))
+        with NamedTemporaryFile(mode="w", dir=target.parent, delete=False) as output:
+            output.write(json.dumps(result, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+        candidate = Path(output.name)
+        candidate.chmod(target.stat().st_mode & 0o777)
+        candidate.replace(target)
+    except (ValueError, KeyError, TypeError, AttributeError, OSError) as error:
+        sys.exit(f"Cannot merge flake.lock automatically ({error}). Resolve the inputs manually.")

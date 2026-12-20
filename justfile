@@ -72,12 +72,9 @@ update *inputs:
 check:
     #!/usr/bin/env bash
     set -uo pipefail
-    targets=$(nix eval --raw .#evalTargets --apply 'builtins.concatStringsSep "\n"') || exit 1
     failed=0
-    while IFS= read -r target; do
-      echo "eval $target"
-      nix eval --raw ".#$target.drvPath" >/dev/null || { echo "FAILED: $target"; failed=1; }
-    done <<<"$targets"
+    scripts/eval || failed=1
+    tests/shell/run || failed=1
     nix fmt -- --ci || failed=1
     scripts/lint || failed=1
     if [[ -x ../omarchy-tv/tests/parsers.sh ]]; then
@@ -193,3 +190,37 @@ omarchy-adopt:
 [group('omarchy')]
 omarchy-review:
     @scripts/omarchy-defaults review
+
+# Run isolated regression tests
+test:
+    @tests/shell/run
+
+# Evaluate one host and run formatting and lint checks
+check-fast name=host:
+    scripts/eval host {{quote(name)}}
+    nix fmt -- --ci
+    scripts/lint
+
+# Show the host, configuration type, platform and flake target
+hosts:
+    @bash -o pipefail -c 'nix eval --json .#hostInventory | jq -r "to_entries[] | [.key,.value.kind,.value.system,.value.target] | @tsv"'
+
+# Check runtime drift and show evaluation warnings across the fleet
+audit:
+    #!/usr/bin/env bash
+    failed=0
+    scripts/doctor || failed=1
+    scripts/eval || failed=1
+    exit "$failed"
+
+# Build and inspect pending changes without activating
+plan name=host:
+    @scripts/plan {{ if arch == "true" { "arch" } else if home == "true" { "home" } else if nixos == "true" { "os" } else { "darwin" } }} {{quote(name)}}
+
+# Confirm a rollback to the previous generation
+rollback:
+    @scripts/rollback {{ if home == "true" { "home" } else if nixos == "true" { "os" } else { "darwin" } }}
+
+# Fetch candidate inputs into a temporary lock and show upstream changes
+update-preview *inputs:
+    @scripts/update-preview {{inputs}}

@@ -121,7 +121,9 @@ that keeps Spotify patchable. `just switch` compares both with what's installed
 difference. The same script reconciles the firewall: `arch/<host>.ufw` lists what a
 machine lets in beyond Omarchy's rules (vector: sshd, Sunshine), tagging its
 own rules with `comment=dotfiles` so added lines go in and dropped lines come out
-without touching Omarchy's own rules.
+without touching Omarchy's own rules. An untagged rule that already matches the list
+stays unmanaged. Preview adoption with `just host-system --check --migrate` and run
+`just host-system --migrate` to tag exact matches during normal reconciliation.
 
 Pacman installs the system, Omarchy and every program, the CLI tools and shells included
 (`arch/common.packages` plus `arch/<host>.packages`; `just switch` installs what they list
@@ -387,23 +389,48 @@ day needs:
 | `just vm-install <host> <ip>` | Mac: install `vm-fusion` or `vm-utm` on a VM booted from the NixOS ISO |
 | `just mac-copy <name> <user@ip>` | Mac: copy a Mac's built system to a new Mac before its first switch |
 | `just update [input...]` | only move `flake.lock`, without switching: every input, or the ones named |
-| `just check` | evaluates every host and the homelab test, checks formatting, and runs `just lint`, without building |
+| `just check` | evaluate every host and flake check, run shell tests, formatting and linting |
+| `just check-fast [host]` | evaluate one host and check formatting and linting |
+| `just test` | run isolated shell regression tests with mock package managers, firewall and home directories |
+| `just hosts` | list hosts, configuration types, platforms and build targets |
+| `just plan [host]` | build and show the generation diff on NixOS and macOS. On standalone Linux, preview root files, firewall, package lists and home files |
+| `just audit` | run the local doctor and evaluate the fleet with deprecation warnings |
+| `just update-preview [input...]` | write candidate pins to a temporary lock and show upstream commit subjects when GitHub is available |
+| `just rollback` | confirm activation of the previous NixOS, Darwin or standalone Home Manager generation |
 | `just lint` | run repo-wide Nix (`statix`, `deadnix`), shell (`shellcheck`), and Python (`ruff`) linters |
 | `just fmt` | format the Nix files |
 | `just generations` | NixOS: list the system generations |
 | `just clean` | drop old generations, GC the store |
 | `just secret <name>` | edit `secrets/<name>.yaml` |
 | `just home-preview` / `home-backup` | Arch and spark: list every file in `~` a switch would replace or add, with diffs / and archive the existing ones first |
-| `just host-system [--check]` | Arch and spark: install root-owned files (`nix.conf`, Spotify hook) and missing firewall rules (`just switch` runs it) |
+| `just host-system [--check] [--migrate]` | Arch and spark: install root-owned files (`nix.conf`, Spotify hook) and missing firewall rules (`just switch` runs it) |
 | `just arch-save` | Arch: rewrite `arch/<host>.packages` from what's installed beyond `arch/common.packages`, after installing or removing something by hand (`just upgrade` offers it when the two differ) |
 | `just omarchy-check [--diff]` / `omarchy-review` | list every Omarchy default that changed since I last went through them (with the diffs) / take them all into mine |
 | `just omarchy-links` / `omarchy-adopt` | Arch: list linked files an Omarchy update detached / copy them into the repo and relink them |
 | `just omarchy-diff [paths]` | diff my setup against stock Omarchy |
 
 `host` defaults to the current machine; on Arch, `switch` and `build` act on the Home Manager
-configuration, and `switch` moves files it would replace aside as `*.hm-backup`. CI
-evaluates every host on every push, builds `pkgs/`, checks formatting and linting, and
-runs the homelab's VM test when what it covers changes.
+configuration. A generation rollback leaves live checkout edits, apt and pacman
+packages, firewall rules and service data in place. Home Manager can move conflicting
+files to `*.hm-backup`. The private `just home-backup` archive also covers known
+activation paths such as authorized keys, launchers and MIME preferences at their
+default locations. It does not capture arbitrary changes made by external hooks.
+
+The Git merge driver uses Python 3.9+ and merges independent lock nodes against
+their common ancestor. Conflicting edits to one node require manual resolution.
+During a pull that overlaps local edits to `flake.lock`, `just upgrade` prints the
+recovery directory. Copy out any files you need before temporary storage is cleaned.
+After updating this checkout, switch once to register the three-argument Git driver.
+
+CI evaluates every host, runs regression tests and linting, builds both Arch homes
+and builds local packages on native Linux and Apple Silicon runners. The homelab VM
+runs when its inputs change. Every Saturday, and on manual dispatch of `check`, a
+separate job builds each host. Large closures may exceed hosted runner storage.
+
+Dependabot checks action pins weekly. Monday's flake workflow evaluates a candidate
+before opening a PR, skipping weeks with a pending proposal. The repository must
+allow Actions to create pull requests. Review the upstream summaries and run checks
+before merging. No workflow activates a generation.
 
 Small things in `modules/home/` I'd miss if they were gone:
 

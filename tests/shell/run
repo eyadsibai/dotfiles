@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+# Tests are dispatched by name and mock bodies expand in the child shell.
+# shellcheck disable=SC2329,SC2016
+# Each test runs in a disposable checkout with no access to real package managers.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+root=$PWD
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+mock() {
+  printf '#!/usr/bin/env bash\n%s\n' "$2" >"bin/$1"
+  chmod +x "bin/$1"
+}
+setup() {
+  mkdir "$tmp/$1"
+  cd "$tmp/$1"
+  mkdir bin arch apt home state
+  cp -R "$root/scripts" .
+  export PATH="$PWD/bin:$PATH" HOME="$PWD/home" XDG_STATE_HOME="$PWD/state" USER=eyad
+  export OMARCHY_PATH="$PWD/omarchy" GIT_CONFIG_NOSYSTEM=1
+  for cmd in sudo nix nh gum gh pacman dpkg-query ufw systemctl darwin-rebuild; do
+    mock "$cmd" 'echo "$0 $*" >>"$HOME/forbidden"; exit 99'
+  done
+  sed -i "s|/etc/arch-release|$PWD/arch-release|g; s|/etc/ufw/user.rules|$PWD/rules|g; s|/etc/nix/nix.conf|$PWD/nix.conf|g; s|/etc/pacman.d/hooks/spicetify.hook|$PWD/hook|g; s|/opt/spotify|$PWD/spotify|g" scripts/host-system
+  touch arch-release rules
+  echo 'tcp 22 192.168.8.0/24' >arch/vector.ufw
+  mock sudo 'echo "$*" >>"$HOME/actions"'
+}
+
+firewall() {
+  echo '### tuple ### allow tcp 22 0.0.0.0/0 any 10.0.0.0/8 in' >rules
+  scripts/host-system vector
+  if grep -q 'ufw delete' "$HOME/actions"; then exit 1; fi
+  echo '### tuple ### allow tcp 80 0.0.0.0/0 any 10.0.0.0/8 in comment=646f7466696c6573' >>rules
+  scripts/host-system vector
+  grep -q 'ufw delete allow from 10.0.0.0/8 to any port 80' "$HOME/actions"
+}
+migration() {
+  echo '### tuple ### allow tcp 22 0.0.0.0/0 any 192.168.8.0/24 in' >rules
+  scripts/host-system vector
+  if grep -q 'ufw allow' "$HOME/actions"; then exit 1; fi
+  scripts/host-system --migrate vector
+  grep -q 'ufw allow .*comment dotfiles' "$HOME/actions"
+}
+locks() {
+  echo '{"version":7,"root":"root","nodes":{"root":{"inputs":{"x":"x","y":"y"}},"x":{"locked":{"lastModified":1}},"y":{"locked":{"lastModified":2}}}}' >base
+  sed 's/:1}/:3}/' base >ours
+  sed 's/:2}/:4}/' base >theirs
+}
+merge() {
+  locks
+  cp "$root/flake.lock" real
+  scripts/merge-lock real "$root/flake.lock" "$root/flake.lock"
+  diff <(jq -S . real) <(jq -S . "$root/flake.lock")
+  scripts/upgrade --merge-lock ours theirs base
+  jq -e '.nodes.x.locked.lastModified == 3 and .nodes.y.locked.lastModified == 4' ours
+}
+conflict() {
+  locks
+  sed 's/:1}/:5}/' base >theirs
+  cp ours saved
+  if scripts/upgrade --merge-lock ours theirs base; then exit 1; fi
+  cmp saved ours
+  echo broken >theirs
+  if scripts/upgrade --merge-lock ours theirs base; then exit 1; fi
+  cmp saved ours
+}
+discovery() {
+  test -x scripts/eval
+  for response in 'exit 1' 'echo "[]"' 'echo invalid'; do
+    mock nix "$response"
+    if scripts/eval || scripts/eval packages x86_64-linux; then exit 1; fi
+  done
+  mock nix 'case "$*" in *evalTargets*) echo "[\"a\",\"b\"]";; *a.drvPath*) exit 1;; *b.drvPath*) touch checked;; esac'
+  if scripts/eval; then exit 1; fi
+  test -f checked
+}
+backup() {
+  mkdir -p "$HOME/.ssh" out/home-files out/home-path/bin
+  echo original >"$HOME/.ssh/authorized_keys"
+  echo keep >"$HOME/.ssh/authorized_keys.hm-backup"
+  mock nix 'echo "$PWD/out"'
+  mock column 'cat'
+  scripts/home-preview vector --backup
+  archive=$(find "$HOME" -name 'hm-before-*.tar.gz')
+  test "$(stat -c %a "$archive")" = 600
+  test "$(tar -xOf "$archive" .ssh/authorized_keys)" = original
+  grep -qx keep "$HOME/.ssh/authorized_keys.hm-backup"
+}
+detached() {
+  gen=$XDG_STATE_HOME/home-manager/gcroots/current-home/home-files
+  mkdir -p "$gen"
+  echo original >source
+  ln -s "$PWD/source" "$gen/config"
+  echo changed >"$HOME/config"
+  if scripts/omarchy-links guard; then exit 1; fi
+  grep -qx changed "$HOME/config"
+  grep -qx original source
+}
+packages() {
+  mkdir -p omarchy/install
+  echo base >omarchy/install/base.packages
+  echo tool >arch/common.packages
+  echo app >arch/vector.packages
+  echo app >apt/spark.packages
+  mock pacman 'printf "%s\n" base tool app'
+  mock dpkg-query 'echo ii'
+  sed -i "s|/var/log/apt|$PWD/apt|g" scripts/apt-packages
+  touch apt/history.log
+  for _ in 1 2; do
+    scripts/apt-packages install spark </dev/null
+    scripts/arch-packages install vector </dev/null
+    scripts/arch-packages diff vector >./delta
+    test ! -s delta
+    scripts/apt-packages diff spark >./delta
+    test ! -s delta
+  done
+  test ! -e "$HOME/actions"
+}
+failed_pull() {
+  locks
+  export TMPDIR="$PWD"
+  cp ours flake.lock
+  mock gum '[[ $2 == "Pull them?" ]]'
+  mock git 'case "$1" in
+    rev-parse) echo origin/main ;;
+    fetch|rev-list) exit 0 ;;
+    log) echo pending ;;
+    diff) [[ $2 == --cached ]] ;;
+    show) cat base ;;
+    restore) cp base flake.lock ;;
+    merge) exit 1 ;;
+    hash-object) echo same ;;
+    *) exit 99 ;;
+  esac'
+  if scripts/upgrade; then exit 1; fi
+  cmp ours flake.lock
+  cmp ours "$PWD"/tmp.*/local
+}
+invalid_lock() {
+  locks
+  jq '.nodes.x.inputs.y="y"' base >ours
+  jq 'del(.nodes.y,.nodes.root.inputs.y)' base >theirs
+  if scripts/merge-lock ours theirs base; then exit 1; fi
+  jq '.nodes.x.inputs.y="y"' base >ours
+  jq '.nodes.y.inputs.x="x"' base >theirs
+  if scripts/merge-lock ours theirs base; then exit 1; fi
+}
+preview() {
+  locks
+  cp base flake.lock
+  mock nix '[[ $* == *--output-lock-file* ]] || exit 1; cp theirs "${!#}"'
+  scripts/update-preview >summary
+  grep -qx y summary
+  cmp base flake.lock
+}
+rollback() {
+  mock nh 'echo "$*" >"$HOME/command"'
+  scripts/rollback os
+  grep -qx 'os rollback --ask' "$HOME/command"
+  profile=$XDG_STATE_HOME/nix/profiles/home-manager
+  mkdir -p "$profile"-{1,3,5,7}-link
+  ln -s home-manager-5-link "$profile"
+  for n in 1 3 5 7; do
+    printf '#!/usr/bin/env bash\necho %s >"$HOME/selected"\n' "$n" >"$profile-$n-link/activate"
+    chmod +x "$profile-$n-link/activate"
+  done
+  if scripts/rollback home </dev/null; then exit 1; fi
+  test ! -e "$HOME/selected"
+  scripts/rollback home <<<y
+  grep -qx 3 "$HOME/selected"
+  test ! -e "$HOME/actions"
+}
+plan() {
+  mock nh 'echo "$*" >"$HOME/command"'
+  scripts/plan os workstation
+  grep -qx 'os build . -H workstation' "$HOME/command"
+  test ! -e "$HOME/actions"
+}
+workflow() {
+  cd "$root"
+  if grep -Eh 'uses: ' .github/workflows/*.yml | grep -Ev '@[0-9a-f]{40}'; then exit 1; fi
+  grep -q 'scripts/eval' .github/workflows/check.yml
+  grep -q 'schedule:' .github/workflows/check.yml
+  grep -q 'writeBoundary' modules/home/files.nix
+  for recipe in check-fast test plan rollback hosts audit update-preview; do
+    just --show "$recipe" >/dev/null
+  done
+}
+failed=0
+for name in failed_pull invalid_lock preview rollback plan workflow firewall migration merge conflict discovery backup detached packages; do
+  set +e
+  (set -e; setup "$name"; "$name"; test ! -e "$HOME/forbidden") >"$tmp/log" 2>&1
+  rc=$?
+  set -e
+  if ((rc)); then echo "FAIL $name"; tail -6 "$tmp/log"; failed=1; else echo "PASS $name"; fi
+done
+exit "$failed"

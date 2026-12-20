@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+case $1 in
+  os) exec nh os rollback --ask ;;
+  darwin) command=(sudo darwin-rebuild --rollback switch) ;;
+  home)
+    profile=${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/home-manager
+    [[ -L $profile ]] || profile=/nix/var/nix/profiles/per-user/$USER/home-manager
+    current=$(readlink "$profile") || { echo "No Home Manager profile found." >&2; exit 1; }
+    [[ $current =~ home-manager-([0-9]+)-link$ ]] || exit 1
+    generation=${BASH_REMATCH[1]}
+    previous=0
+    for link in "$profile"-*-link; do
+      [[ -x $link/activate && $link =~ -([0-9]+)-link$ ]] || continue
+      number=${BASH_REMATCH[1]}
+      if ((number < generation && number > previous)); then previous=$number; fi
+    done
+    ((previous)) || { echo "No earlier Home Manager generation." >&2; exit 1; }
+    command=("$profile-$previous-link/activate")
+    ;;
+  *) exit 2 ;;
+esac
+echo "Live checkout files and distro packages stay as they are."
+printf 'Run %s? [y/N] ' "${command[*]}"
+read -r answer
+[[ $answer == y || $answer == Y ]] || exit 1
+exec "${command[@]}"

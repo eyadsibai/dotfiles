@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+for input in "$@"; do
+  [[ $input != -* ]] || exit 2
+done
+nix flake update "$@" --output-lock-file "$tmp/flake.lock"
+if [[ -s $tmp/flake.lock ]]; then
+  scripts/lock-changes flake.lock "$tmp/flake.lock"
+else
+  echo "No lockfile changes."
+fi

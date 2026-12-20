@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case $1 in
+  os|darwin) nh "$1" build . -H "$2" ;;
+  arch|home)
+    rc=0
+    scripts/host-system --check "$2" || rc=$?
+    ((rc <= 1)) || exit "$rc"
+    if [[ $1 == arch ]]; then
+      scripts/omarchy-links check
+      scripts/arch-packages diff "$2"
+    elif [[ -x /usr/bin/apt-get ]]; then
+      scripts/apt-packages diff "$2"
+    fi
+    scripts/home-preview "$2"
+    ;;
+  *) exit 2 ;;
+esac

@@ -47,7 +47,7 @@ origin() {
 }
 
 echo
-echo "== Changes content (${#changed[@]}); the current version is kept as <name>.hm-backup"
+echo "== Changed content (${#changed[@]})"
 for rel in "${changed[@]}"; do printf '  ~/%-58s %s\n' "$rel" "$(origin "$rel")"; done
 echo
 echo "== Same content, becomes a Home Manager link (${#same[@]})"
@@ -68,10 +68,31 @@ if ((${#changed[@]})); then
   done
 fi
 
+# These hooks write outside home-files. Never print the contents of keys or preferences.
+activation=(.ssh/authorized_keys .ssh/authorized_keys.pre-hm .config/mimeapps.list .local/share/applications/mimeapps.list)
+if [[ -e /etc/arch-release ]]; then
+  activation+=(
+    .local/share/applications/{cursor,omarchy-agent-grok,amp-desktop,omarchy-agent-amp}.desktop
+    .config/superwhisper/preferences.json .config/spicetify/config-xpui.ini
+    .local/state/{omarchy-theme-apps/starship.toml,spotify-theme/applied,omarchy-shell/plugins-applied}
+  )
+fi
+echo
+echo "== Additional paths used by activation hooks"
+for rel in "${activation[@]}"; do
+  if [[ -f $HOME/$rel ]]; then
+    echo "  ~/$rel (existing)"
+    [[ -e $files/$rel || -L $files/$rel ]] || existing+=("$rel")
+  else
+    echo "  ~/$rel (absent)"
+  fi
+done
+
 if [[ $backup == --backup ]] && ((${#existing[@]})); then
-  archive=$HOME/hm-before-$(date +%Y%m%d-%H%M%S).tar.gz
+  umask 077
+  archive=$(mktemp "$HOME/hm-before-$(date +%Y%m%d-%H%M%S)-XXXXXXXX.tar.gz")
   # --dereference: store what a link points at, not the link
-  (cd "$HOME" && tar --dereference -czf "$archive" "${existing[@]}")
+  (cd "$HOME" && tar --dereference -czf "$archive" -- "${existing[@]}")
   echo
   echo "Saved the ${#existing[@]} existing files to $archive"
   echo "Restore one with: tar -xzf $archive -C ~ <path>"

@@ -16,16 +16,18 @@
 # user.rules so `just switch` can both add missing ones and remove dropped ones without
 # touching Omarchy's rules (53317, allow-docker-dns) or rules added by other tools.
 #
-# usage: host-system [--check] [host]   --check lists what differs and exits 1 if anything does
+# usage: host-system [--check] [--migrate] [host]   --check lists what differs and exits 1 if anything does
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 check_only=false
+migrate=false
 host=$(hostname -s)
 for arg in "$@"; do
   case $arg in
+    --migrate) migrate=true ;;
     --check) check_only=true ;;
-    -*) echo "usage: host-system [--check] [host]" >&2; exit 2 ;;
+    -*) echo "usage: host-system [--check] [--migrate] [host]" >&2; exit 2 ;;
     *) host=$arg ;;
   esac
 done
@@ -57,38 +59,33 @@ ufw_tag="646f7466696c6573"
 missing_rules=()
 extra_rules=()
 if [[ -f $ufw_list || -r $ufw_rules ]] && command -v ufw >/dev/null; then
-  tuples=$(sed -n 's/^### tuple ### //p' "$ufw_rules" 2>/dev/null || true)
+  # An unreadable ruleset cannot establish ownership. Never treat it as empty.
+  tuples=$(sed -n 's/^### tuple ### //p' "$ufw_rules") || exit 2
   wanted=()
   if [[ -f $ufw_list ]]; then
     while read -r proto port from; do
       [[ -n ${proto:-} ]] || continue
       wanted+=("$proto $port $from")
-      grep -qxF "allow $proto $port 0.0.0.0/0 any $from in comment=$ufw_tag" <<<"$tuples" ||
-        missing_rules+=("$proto $port $from")
+      spec="allow $proto $port 0.0.0.0/0 any $from in"
+      if grep -qxF "$spec comment=$ufw_tag" <<<"$tuples"; then
+        continue
+      elif grep -qxF "$spec" <<<"$tuples"; then
+        if ! $migrate; then
+          echo "Unmanaged match for $proto $port $from. Use --migrate to adopt it."
+          continue
+        fi
+      elif grep -qF "$spec comment=" <<<"$tuples"; then
+        echo "Leaving another tool's matching rule alone ($proto $port $from)."
+        continue
+      fi
+      missing_rules+=("$proto $port $from")
     done < <(grep -Ev '^[[:space:]]*(#|$)' "$ufw_list")
   fi
 
-  # One-time migration on hosts that already had an arch/<host>.ufw before rules carried
-  # `comment=dotfiles` (Omarchy's own uncommented rules are only 53317/tcp and 53317/udp).
-  migrating=false
-  if [[ -f $ufw_list && -e /etc/arch-release ]] && ! grep -qF "comment=$ufw_tag" <<<"$tuples"; then
-    migrating=true
-  fi
-
   while IFS= read -r line; do
-    [[ -n $line ]] || continue
-    owned=false
-    if [[ $line == *" in comment=$ufw_tag" ]]; then
-      owned=true
-      spec=${line% comment=*}
-    elif $migrating && [[ $line != *" comment="* && $line == *" in" ]]; then
-      spec=$line
-      if [[ $spec != "allow tcp 53317 0.0.0.0/0 any 0.0.0.0/0 in" &&
-            $spec != "allow udp 53317 0.0.0.0/0 any 0.0.0.0/0 in" ]]; then
-        owned=true
-      fi
-    fi
-    if $owned && [[ $spec =~ ^allow[[:space:]]+(tcp|udp)[[:space:]]+([^[:space:]]+)[[:space:]]+0\.0\.0\.0/0[[:space:]]+any[[:space:]]+([^[:space:]]+)[[:space:]]+in$ ]]; then
+    [[ $line == *" in comment=$ufw_tag" ]] || continue
+    spec=${line% comment=*}
+    if [[ $spec =~ ^allow[[:space:]]+(tcp|udp)[[:space:]]+([^[:space:]]+)[[:space:]]+0\.0\.0\.0/0[[:space:]]+any[[:space:]]+([^[:space:]]+)[[:space:]]+in$ ]]; then
       cand="${BASH_REMATCH[1]} ${BASH_REMATCH[2]} ${BASH_REMATCH[3]}"
       if ((${#wanted[@]} == 0)) || ! printf '%s\n' "${wanted[@]}" | grep -qxF "$cand"; then
         extra_rules+=("$cand")
@@ -110,6 +107,8 @@ show() {
 }
 
 if $check_only; then
+  for rule in "${missing_rules[@]}"; do echo "firewall add $rule"; done
+  for rule in "${extra_rules[@]}"; do echo "firewall remove $rule"; done
   for t in "${todo[@]}"; do echo "differs: $t"; done
   [[ ${#todo[@]} -eq 0 ]]
   exit
