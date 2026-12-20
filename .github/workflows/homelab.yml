@@ -27,7 +27,7 @@ jobs:
         with:
           persist-credentials: false
       # The action opens /dev/kvm to the build users, which the test's VM needs
-      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
         with:
           extra_nix_config: access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
       - run: nix build --no-link -L .#checks.x86_64-linux.homelab
