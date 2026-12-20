@@ -19,6 +19,9 @@
   # Used remotely as much as at the desk: boot into the (locked) desktop so
   # Sunshine and gliff have a session, and never sleep
   my.desktop.autoLogin = true;
+  # Hyprland only: no GNOME boot entry here. Breakage gets fixed over ssh or by
+  # booting the previous generation instead
+  my.desktop.fallback = false;
   systemd.targets.sleep.enable = false;
   systemd.targets.suspend.enable = false;
   systemd.targets.hibernate.enable = false;
