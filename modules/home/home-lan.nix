@@ -5,7 +5,6 @@
   lib,
   pkgs,
   hostname,
-  isArch,
   ...
 }:
 let
@@ -13,7 +12,9 @@ let
   # Fixed path so Match exec works even under a minimal non-interactive PATH
   # (and Nix attrset keys can't carry store-path context).
   lanProbe = ".ssh/lan-probe";
-  ncBin = if isArch || isDarwin then "/usr/bin/nc" else lib.getExe' pkgs.netcat-openbsd "nc";
+  # Nix's own nc on Arch too: a pacman orphan cleanup removed openbsd-netcat once, and a
+  # probe that can't run looks just like being away from home.
+  ncBin = if isDarwin then "/usr/bin/nc" else lib.getExe' pkgs.netcat-openbsd "nc";
 
   # The LAN addresses are what the router hands out today and have to stay reserved
   # there; if one moves, that machine is simply reached over the tailnet again. The
