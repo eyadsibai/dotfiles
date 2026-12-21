@@ -1,7 +1,36 @@
 # Dell XPS 14 (2026), Omarchy on Arch: the laptop I carry. Home Manager only.
-{ config, repoDir, ... }:
+{
+  config,
+  pkgs,
+  repoDir,
+  ...
+}:
 {
   my.files = [ "host-vector" ];
+
+  # cdl: downloads on cachy's aria2 daemon (hosts/cachy) from here, over the tailnet.
+  # `cdl <url|magnet|file.torrent>...` adds them, bare `cdl` opens the live view, and
+  # anything else is an aria2p command (`cdl show`, `cdl pause -a`). The secret is a
+  # copy of cachy's ~/.config/aria2/rpc-secret, kept out of the repo.
+  home.packages = [
+    (pkgs.writeShellApplication {
+      name = "cdl";
+      runtimeInputs = [ pkgs.python3Packages.aria2p ];
+      text = ''
+        secret_file=$HOME/.config/aria2/rpc-secret
+        [[ -r $secret_file ]] || {
+          echo "cdl: no $secret_file; copy it from cachy: scp cachy:.config/aria2/rpc-secret $secret_file" >&2
+          exit 2
+        }
+        rpc=(--host http://${config.my.machines.cachy.tailnet} --port 6800 --secret "$(<"$secret_file")")
+        case ''${1:-} in
+          "") exec aria2p "''${rpc[@]}" top ;;
+          *://* | magnet:* | *.torrent | *.metalink | *.meta4) exec aria2p "''${rpc[@]}" add "$@" ;;
+          *) exec aria2p "''${rpc[@]}" "$@" ;;
+        esac
+      '';
+    })
+  ];
 
   # Keep LG Developer Mode's 1000-hour timer reset so sideloaded moonlight-tv never
   # expires. Quiet no-op until a token is saved (`beam devmode fetch` or `set`).

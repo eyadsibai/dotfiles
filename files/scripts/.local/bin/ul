@@ -30,11 +30,6 @@ if [[ -n ${SSH_AUTH_SOCK:-} ]] && ssh "${back[@]}" "$client" true 2>/dev/null; t
   exec scp -r "${back[@]}" -- "${laptop_srcs[@]/#/$scp_client:}" "$dest"
 fi
 
-# kitty's own transfer, which multiplexers swallow (they eat its OSC 5113 escape)
-if [[ ${TERM:-} == xterm-kitty && -z ${HERDR_ENV:-}${TMUX:-}${ZELLIJ:-} ]] && command -v kitten >/dev/null; then
-  exec kitten transfer --direction=upload "$@"
-fi
-
 # Otherwise the laptop pushes: put the scp command on its clipboard (OSC 52)
 cmd="scp -r"
 for f in "${laptop_srcs[@]}"; do cmd+=" $(printf '%q' "$f")"; done

@@ -24,6 +24,50 @@
   programs.fish.generateCompletions = false;
   home.stateVersion = "26.05";
 
+  # aria2 as a download daemon that the other machines drive over JSON-RPC (vector's
+  # `cdl`), so downloads land here on the big scratch disk. Only the tailnet reaches
+  # port 6800: ufw lets tailscale0 in and drops everything else. The RPC secret stays
+  # out of the repo in ~/.config/aria2/rpc-secret, made on first start, and goes into a
+  # private runtime copy of the config rather than onto the command line, where ps
+  # would show it. The session file keeps unfinished downloads across restarts.
+  systemd.user.services.aria2-rpc = {
+    Unit.Description = "aria2 download daemon (JSON-RPC on port 6800)";
+    Service = {
+      RuntimeDirectory = "aria2";
+      RuntimeDirectoryMode = "0700";
+      ExecStartPre = lib.getExe (
+        pkgs.writeShellApplication {
+          name = "aria2-rpc-config";
+          runtimeInputs = [ pkgs.coreutils ];
+          text = ''
+            umask 077
+            secret=$HOME/.config/aria2/rpc-secret
+            [[ -s $secret ]] || head -c 32 /dev/urandom | base64 | tr -d '/+=\n' >"$secret"
+            mkdir -p /mnt/scratch/downloads "$HOME/.local/state/aria2"
+            touch "$HOME/.local/state/aria2/session"
+            {
+              cat "$HOME/.config/aria2/aria2.conf"
+              printf 'rpc-secret=%s\n' "$(<"$secret")"
+            } >"$RUNTIME_DIRECTORY/aria2.conf"
+          '';
+        }
+      );
+      ExecStart = lib.concatStringsSep " " [
+        "/usr/bin/aria2c"
+        "--conf-path=%t/aria2/aria2.conf"
+        "--enable-rpc"
+        "--rpc-listen-all"
+        "--rpc-listen-port=6800"
+        "--dir=/mnt/scratch/downloads"
+        "--input-file=%h/.local/state/aria2/session"
+        "--save-session=%h/.local/state/aria2/session"
+        "--save-session-interval=60"
+      ];
+      Restart = "on-failure";
+    };
+    Install.WantedBy = [ "default.target" ];
+  };
+
   programs.bash.initExtra = lib.mkOrder 400 ''
     if [[ $(ps --no-header --pid=$PPID --format=comm) != fish && -z ''${BASH_EXECUTION_STRING:-} && $SHLVL == 1 ]]; then
       shopt -q login_shell && exec fish --login || exec fish
