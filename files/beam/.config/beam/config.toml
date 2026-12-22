@@ -1,0 +1,11 @@
+# Converted by beam settings migrate. The original config is kept as a backup.
+default = 'living_room'
+apps = ['Shahid', 'Netflix', 'YouTube', 'Prime Video', 'Plex']
+[tv.living_room]
+mac = '24:e8:53:c6:8d:6c'
+kind = 'lg'
+host = '192.168.8.6'
+speaker = 'living_room'
+[speaker.living_room]
+kind = 'sonos'
+host = '192.168.8.182'
