@@ -1,0 +1,24 @@
+# At home, talk to the home network over the Wi-Fi, not through Tailscale.
+#
+# workstation offers 192.168.8.0/24 to the tailnet (hosts/workstation), and this machine
+# accepts that, to reach home from elsewhere. But Tailscale's routes come before the
+# Wi-Fi's own (rule 5270), so at home too, every answer to the TV left through the tunnel
+# and never arrived: Sunshine waited for a TV that couldn't connect.
+#
+# This rule comes first, and only counts while this machine is on the home network itself
+# (suppress_prefixlength 0 skips the default route). Anywhere else, Tailscale's applies.
+[Unit]
+Description=Home network over the Wi-Fi rather than Tailscale
+After=network-pre.target systemd-networkd.service NetworkManager.service
+# systemd-networkd removes rules it doesn't know when it starts: set it again then
+PartOf=systemd-networkd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=-/usr/bin/ip rule del to 192.168.8.0/24 priority 2500
+ExecStart=/usr/bin/ip rule add to 192.168.8.0/24 priority 2500 lookup main suppress_prefixlength 0
+ExecStop=-/usr/bin/ip rule del to 192.168.8.0/24 priority 2500
+
+[Install]
+WantedBy=multi-user.target
