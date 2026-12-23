@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # What a machine with Home Manager on its own (the Arch ones, and spark on Ubuntu) needs
 # from this repo that only root can put in place, which Home Manager, running as me,
-# can't: two files, and the firewall rules of a host that lists any. `just switch` runs
-# this first: when it all matches the repo it does nothing and asks for nothing; when
-# something differs it shows the difference and puts it right with sudo.
+# can't: two files, the firewall rules of a host that lists any, and a service for its
+# network. `just switch` runs this first: when it all matches the repo it does nothing and
+# asks for nothing; when something differs it shows the difference and puts it right with sudo.
 #
 #   /etc/nix/nix.conf                    from arch/nix.conf
 #   /etc/pacman.d/hooks/spicetify.hook   from arch/spicetify.hook, on Arch only
 #   ufw's rules                          from arch/<host>.ufw, for a host that has one
+#   home-lan.service                     from arch/<host>-home-lan.service, for a host that has one
 #
 # The hook opens /opt/spotify to spicetify only from Spotify's next install or upgrade
 # on, so a Spotify that was there before the hook is opened here.
@@ -36,6 +37,8 @@ nix_conf=/etc/nix/nix.conf
 hook=/etc/pacman.d/hooks/spicetify.hook
 ufw_list=arch/$host.ufw
 ufw_rules=/etc/ufw/user.rules
+home_lan=arch/$host-home-lan.service
+home_lan_unit=/etc/systemd/system/home-lan.service
 user_group=$(id -gn)
 
 todo=()
@@ -51,6 +54,9 @@ if [[ -d /opt/spotify/Apps ]] && {
     (( (8#$(stat -c '%a' /opt/spotify/Apps) & 8#002) != 0 ))
 }; then
   todo+=(spotify-writable)
+fi
+if [[ -f $home_lan ]] && ! cmp -s "$home_lan" "$home_lan_unit"; then
+  todo+=(home-lan)
 fi
 
 # Reconcile arch/<host>.ufw ("<tcp|udp> <port> <from>") against ufw's user.rules,
@@ -119,6 +125,7 @@ for t in "${todo[@]}"; do
   case $t in
     nix.conf) show arch/nix.conf "$nix_conf" ;;
     spicetify.hook) show arch/spicetify.hook "$hook" ;;
+    home-lan) show "$home_lan" "$home_lan_unit" ;;
     spotify-writable) echo "/opt/spotify needs group $user_group write access (without world write) so spicetify can theme Spotify" ;;
     firewall)
       for rule in "${missing_rules[@]}"; do
@@ -142,6 +149,12 @@ for t in "${todo[@]}"; do
       ;;
     spicetify.hook)
       sudo install -Dm644 arch/spicetify.hook "$hook"
+      ;;
+    home-lan)
+      sudo install -Dm644 "$home_lan" "$home_lan_unit"
+      sudo systemctl daemon-reload
+      sudo systemctl enable home-lan.service
+      sudo systemctl restart home-lan.service
       ;;
     spotify-writable)
       sudo chgrp "$user_group" /opt/spotify

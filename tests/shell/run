@@ -22,7 +22,7 @@ setup() {
   for cmd in sudo nix nh gum gh pacman dpkg-query ufw systemctl darwin-rebuild; do
     mock "$cmd" 'echo "$0 $*" >>"$HOME/forbidden"; exit 99'
   done
-  sed -i "s|/etc/arch-release|$PWD/arch-release|g; s|/etc/ufw/user.rules|$PWD/rules|g; s|/etc/nix/nix.conf|$PWD/nix.conf|g; s|/etc/pacman.d/hooks/spicetify.hook|$PWD/hook|g; s|/opt/spotify|$PWD/spotify|g" scripts/host-system
+  sed -i "s|/etc/arch-release|$PWD/arch-release|g; s|/etc/ufw/user.rules|$PWD/rules|g; s|/etc/nix/nix.conf|$PWD/nix.conf|g; s|/etc/pacman.d/hooks/spicetify.hook|$PWD/hook|g; s|/opt/spotify|$PWD/spotify|g; s|/etc/systemd/system/home-lan.service|$PWD/home-lan|g" scripts/host-system
   touch arch-release rules
   echo 'tcp 22 192.168.8.0/24' >arch/vector.ufw
   mock sudo 'echo "$*" >>"$HOME/actions"'
@@ -42,6 +42,21 @@ migration() {
   if grep -q 'ufw allow' "$HOME/actions"; then exit 1; fi
   scripts/host-system --migrate vector
   grep -q 'ufw allow .*comment dotfiles' "$HOME/actions"
+}
+home_lan() {
+  scripts/host-system cachy
+  if grep -q home-lan "$HOME/actions"; then exit 1; fi
+  echo unit >arch/vector-home-lan.service
+  if scripts/host-system --check vector >found; then exit 1; fi
+  grep -qx 'differs: home-lan' found
+  scripts/host-system vector
+  grep -q "^install -Dm644 arch/vector-home-lan.service $PWD/home-lan$" "$HOME/actions"
+  grep -qx 'systemctl daemon-reload' "$HOME/actions"
+  grep -qx 'systemctl enable home-lan.service' "$HOME/actions"
+  grep -qx 'systemctl restart home-lan.service' "$HOME/actions"
+  cp arch/vector-home-lan.service home-lan
+  scripts/host-system --check vector >found || true
+  if grep -q home-lan found; then exit 1; fi
 }
 locks() {
   echo '{"version":7,"root":"root","nodes":{"root":{"inputs":{"x":"x","y":"y"}},"x":{"locked":{"lastModified":1}},"y":{"locked":{"lastModified":2}}}}' >base
@@ -189,7 +204,7 @@ workflow() {
   done
 }
 failed=0
-for name in failed_pull invalid_lock preview rollback plan workflow firewall migration merge conflict discovery backup detached packages; do
+for name in failed_pull invalid_lock preview rollback plan workflow firewall migration home_lan merge conflict discovery backup detached packages; do
   set +e
   (set -e; setup "$name"; "$name"; test ! -e "$HOME/forbidden") >"$tmp/log" 2>&1
   rc=$?
